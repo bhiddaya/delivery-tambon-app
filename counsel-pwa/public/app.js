@@ -67,6 +67,16 @@ let playCtx = null;
 let nextTime = 0;
 let sources = [];
 
+// บันทึกคำตอบลงมือถือ: เก็บเสียง (base64 PCM 24kHz) ข้อความ และที่มาของแต่ละคำตอบไว้ในหน้านี้เท่านั้น ไม่ส่งไปเซิร์ฟเวอร์
+const newReply = (question = "") => ({ question, answer: "", sources: [], pcm: [] });
+let curReply = newReply();
+let lastReply = null;
+const hasContent = (r) => !!r && (r.answer.trim() !== "" || r.pcm.length > 0);
+function startReply(question) {
+  if (hasContent(curReply)) lastReply = curReply;
+  curReply = newReply(question);
+}
+
 const readStore = (key) => {
   try {
     return localStorage.getItem(key);
@@ -375,20 +385,25 @@ function handle(msg) {
       statusEl.textContent = t("reconnecting");
       break;
     case "audio":
+      curReply.pcm.push(msg.data);
       playChunk(msg.data);
       break;
     case "interrupted":
       stopPlayback();
       break;
     case "user_text":
+      startReply(msg.text);
       addLine("user", msg.text);
       break;
     case "bot_text":
       // เสียง Gemini: คำถอดเสียงมาพร้อมเสียงชิ้นล่าสุด ขึ้นข้อความตอนชิ้นนั้นเล่น
+      curReply.answer += msg.text || "";
       showAt("bot", msg.text, lastAudioStart);
       break;
     case "speech": {
       // เสียง Paxa: ข้อความหนึ่งช่วงคู่กับเสียงของช่วงนั้น
+      curReply.pcm.push(...(msg.chunks || []));
+      curReply.answer += (curReply.answer ? " " : "") + (msg.text || "");
       const starts = (msg.chunks || []).map(playChunk);
       showAt("bot", msg.text, starts.length ? starts[0] : 0);
       break;
@@ -408,6 +423,7 @@ function handle(msg) {
       textIn.focus();
       break;
     case "sources":
+      curReply.sources.push(...(msg.items || []));
       if (msg.items?.length) addLine("src", t("sourcesHead") + "\n" + msg.items.map((c, i) => `${i + 1}. ${c}`).join("\n"));
       statusEl.textContent = t("answering");
       break;
@@ -588,6 +604,116 @@ $("wrong").onclick = async () => {
     addLine("sys", t("saveRetry"));
   }
 };
+
+// ---- บันทึกคำตอบลงมือถือ (ฝั่งเบราว์เซอร์) ----
+const pad = (n) => String(n).padStart(2, "0");
+function stampNow() {
+  const d = new Date();
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`;
+}
+// ชื่อเรื่องจากคำถาม: ตัดอักขระที่ชื่อไฟล์ใช้ไม่ได้ และตัดให้ไม่เกิน 40 ตัวอักษร (เหมือนบันทึกจาก NOVA บนเครื่อง)
+function safeTitle(text) {
+  const cleaned = (text || "").replace(/\s+/g, " ").replace(/[\\/:*?"<>|]/g, " ").replace(/^[\s.?!]+|[\s.?!]+$/g, "");
+  return cleaned.slice(0, 40).trim() || "NOVA";
+}
+// PCM 16 บิต โมโน 24kHz ที่เก็บไว้ (base64 หลายชิ้น) -> ไฟล์ WAV
+function wavFromPcm(chunks) {
+  const parts = chunks.map(b64ToBytes);
+  const len = parts.reduce((n, p) => n + p.length, 0);
+  const buf = new ArrayBuffer(44 + len);
+  const v = new DataView(buf);
+  const put = (off, s) => { for (let i = 0; i < s.length; i++) v.setUint8(off + i, s.charCodeAt(i)); };
+  put(0, "RIFF"); v.setUint32(4, 36 + len, true); put(8, "WAVE");
+  put(12, "fmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, 24000, true); v.setUint32(28, 48000, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+  put(36, "data"); v.setUint32(40, len, true);
+  let off = 44;
+  for (const p of parts) { new Uint8Array(buf, off, p.length).set(p); off += p.length; }
+  return new Blob([buf], { type: "audio/wav" });
+}
+// MP3 ด้วย lamejs (LGPL-3.0, public/vendor/) โหลดเฉพาะตอนกดบันทึก; ถ้าโหลดไม่ได้ saveLatestReply จะเก็บเป็น WAV แทน
+let lameLoading = null;
+function loadLame() {
+  if (window.lamejs) return Promise.resolve(window.lamejs);
+  lameLoading ??= new Promise((ok, fail) => {
+    const s = document.createElement("script");
+    s.src = "/vendor/lame.min.js";
+    s.onload = () => (window.lamejs ? ok(window.lamejs) : fail(new Error("lamejs")));
+    s.onerror = () => fail(new Error("lamejs load"));
+    document.head.appendChild(s);
+  });
+  return lameLoading;
+}
+async function mp3FromPcm(chunks) {
+  const lame = await loadLame();
+  const parts = chunks.map(b64ToBytes);
+  const len = parts.reduce((n, p) => n + p.length, 0);
+  const bytes = new Uint8Array(len);
+  let off = 0;
+  for (const p of parts) {
+    bytes.set(p, off);
+    off += p.length;
+  }
+  const samples = new Int16Array(bytes.buffer, 0, len >> 1);
+  const enc = new lame.Mp3Encoder(1, 24000, 64); // เสียงพูดโมโน 24kHz 64 kbps ~0.5 MB ต่อนาที
+  const out = [];
+  for (let i = 0; i < samples.length; i += 1152) {
+    const m = enc.encodeBuffer(samples.subarray(i, i + 1152));
+    if (m.length) out.push(m);
+  }
+  const end = enc.flush();
+  if (end.length) out.push(end);
+  return new Blob(out, { type: "audio/mpeg" });
+}
+function replyNote(r, title, audioName) {
+  const refs = r.sources.length ? r.sources.map((s) => `- ${s}`) : [`- ${t("noteNoRefs")}`];
+  return [
+    "---", `title: ${title}`, "type: nova-reply", `time: ${new Date().toISOString()}`, "---", "",
+    `# ${title}`, "",
+    ...(audioName ? [`![[${audioName}]]`, ""] : []),
+    `**${t("noteQ")}:** ${r.question || t("noteNoQ")}`, "",
+    `**${t("noteA")}:**`, r.answer.trim(), "",
+    `**${t("noteRefs")}:**`, ...refs, "",
+  ].join("\n");
+}
+function downloadFile(file) {
+  const url = URL.createObjectURL(file);
+  const a = Object.assign(document.createElement("a"), { href: url, download: file.name });
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+// มือถือ: เปิดหน้าต่างแชร์ของระบบ (บันทึกลงไฟล์ ดาวน์โหลด หรือส่งต่อได้); ถ้าใช้ไม่ได้ก็ดาวน์โหลดตรง
+async function saveLatestReply() {
+  const r = hasContent(curReply) ? curReply : lastReply;
+  if (!hasContent(r)) return addLine("sys", t("saveReplyNone"));
+  const title = safeTitle(r.question || r.answer);
+  const base = `${stampNow()}_${title}`;
+  const files = [];
+  let audioName = "";
+  if (r.pcm.length) {
+    try {
+      const mp3 = await mp3FromPcm(r.pcm);
+      audioName = `${base}.mp3`;
+      files.push(new File([mp3], audioName, { type: "audio/mpeg" }));
+    } catch {
+      audioName = `${base}.wav`; // ตัวเข้ารหัส MP3 โหลดไม่ได้: เก็บเป็น WAV แทน
+      files.push(new File([wavFromPcm(r.pcm)], audioName, { type: "audio/wav" }));
+    }
+  }
+  files.push(new File([replyNote(r, title, audioName)], `${base}.md`, { type: "text/markdown" }));
+  try {
+    if (navigator.canShare?.({ files })) await navigator.share({ files, title });
+    else files.forEach(downloadFile);
+    addLine("sys", t("saveReplyDone"));
+  } catch (e) {
+    if (e.name === "AbortError") return; // ผู้ใช้ปิดหน้าต่างแชร์เอง
+    files.forEach(downloadFile);
+    addLine("sys", t("saveReplyDone"));
+  }
+}
+$("saveReply").onclick = saveLatestReply;
 
 if ("serviceWorker" in navigator) {
   // service worker ตัวใหม่เข้าคุมหน้าแล้ว (หลังอัปเดต) โหลดหน้าใหม่ครั้งเดียว จะได้ไม่ค้างหน้าเก่า
