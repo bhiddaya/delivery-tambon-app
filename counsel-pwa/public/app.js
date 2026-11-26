@@ -21,7 +21,18 @@ const KEYS = IS_NOVA
   ? { token: "ownerToken", voice: "novaVoice", ear: "novaEar", length: "novaLength", lang: "novaLang", langA: "novaLangA", langB: "novaLangB", speed: "novaSpeed" }
   : { token: "token", voice: "voice", ear: "ear", length: "length", lang: "lang", langA: "langA", langB: "langB", speed: "speed" };
 if (IS_NOVA) {
-  startBtns.forEach((b) => (b.hidden = b.dataset.mode !== "nova" && b.dataset.mode !== "interpret"));
+  // หน้า NOVA: 3 บรรทัด แปลสด / สนทนาปรึกษาปัญหาชีวิต / สนทนาธรรมะ เรียงเป็นคอลัมน์
+  const NOVA_MODES = ["interpret", "counsel", "dhamma"];
+  const startHost = startBtns[0].parentElement;
+  startHost.style.flexDirection = "column";
+  startHost.style.gap = "8px";
+  for (const m of NOVA_MODES) startHost.appendChild(startBtns.find((b) => b.dataset.mode === m));
+  startBtns.forEach((b) => {
+    b.hidden = !NOVA_MODES.includes(b.dataset.mode);
+    b.style.flex = "none";
+  });
+  startBtns.find((b) => b.dataset.mode === "counsel").dataset.t = "novaCounsel";
+  startBtns.find((b) => b.dataset.mode === "dhamma").dataset.t = "novaDhamma";
   // หน้า NOVA ไม่มีปุ่ม "ตอบไม่ถูก": รายงานถูกเก็บไว้เฉย ๆ ไม่มีระบบนำไปแก้เอง (เจ้าของให้เอาออก 25 พ.ย. 2569)
   for (const el of [$("wrong"), $("wrongFile"), document.querySelector('label[for="wrongFile"]')]) el.hidden = true;
   $("plus").hidden = false; // ปุ่ม + แนบไฟล์หรือลิงก์ (แบบ NOVA บน PC)
