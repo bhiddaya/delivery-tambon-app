@@ -665,15 +665,19 @@ async function mp3FromPcm(chunks) {
   if (end.length) out.push(end);
   return new Blob(out, { type: "audio/mpeg" });
 }
+// ไฟล์ข้อความ (.txt) อ่านได้บนมือถือทุกเครื่อง: หัวเรื่อง ชื่อไฟล์เสียง เวลา คำถาม คำตอบ และอ้างอิง
 function replyNote(r, title, audioName) {
   const refs = r.sources.length ? r.sources.map((s) => `- ${s}`) : [`- ${t("noteNoRefs")}`];
   return [
-    "---", `title: ${title}`, "type: nova-reply", `time: ${new Date().toISOString()}`, "---", "",
-    `# ${title}`, "",
-    ...(audioName ? [`![[${audioName}]]`, ""] : []),
-    `**${t("noteQ")}:** ${r.question || t("noteNoQ")}`, "",
-    `**${t("noteA")}:**`, r.answer.trim(), "",
-    `**${t("noteRefs")}:**`, ...refs, "",
+    title,
+    "",
+    ...(audioName ? [`${t("noteAudio")}: ${audioName}`] : []),
+    `${t("noteTime")}: ${new Date().toLocaleString()}`,
+    "",
+    `${t("noteQ")}: ${r.question || t("noteNoQ")}`,
+    "",
+    `${t("noteA")}:`, r.answer.trim(), "",
+    `${t("noteRefs")}:`, ...refs, "",
   ].join("\n");
 }
 function downloadFile(file) {
@@ -684,32 +688,33 @@ function downloadFile(file) {
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
-// มือถือ: เปิดหน้าต่างแชร์ของระบบ (บันทึกลงไฟล์ ดาวน์โหลด หรือส่งต่อได้); ถ้าใช้ไม่ได้ก็ดาวน์โหลดตรง
+// บันทึก: ไฟล์ข้อความ (.txt) ดาวน์โหลดลงโฟลเดอร์ดาวน์โหลดเสมอ ส่วนเสียงเปิดหน้าต่างแชร์ของมือถือ
+// (ไม่แชร์สองไฟล์พร้อมกัน เพราะแอปปลายทางมักรับเฉพาะเสียงแล้วทิ้งไฟล์ข้อความ)
 async function saveLatestReply() {
   const r = hasContent(curReply) ? curReply : lastReply;
   if (!hasContent(r)) return addLine("sys", t("saveReplyNone"));
   const title = safeTitle(r.question || r.answer);
   const base = `${stampNow()}_${title}`;
-  const files = [];
+  let audio = null;
   let audioName = "";
   if (r.pcm.length) {
     try {
       const mp3 = await mp3FromPcm(r.pcm);
       audioName = `${base}.mp3`;
-      files.push(new File([mp3], audioName, { type: "audio/mpeg" }));
+      audio = new File([mp3], audioName, { type: "audio/mpeg" });
     } catch {
       audioName = `${base}.wav`; // ตัวเข้ารหัส MP3 โหลดไม่ได้: เก็บเป็น WAV แทน
-      files.push(new File([wavFromPcm(r.pcm)], audioName, { type: "audio/wav" }));
+      audio = new File([wavFromPcm(r.pcm)], audioName, { type: "audio/wav" });
     }
   }
-  files.push(new File([replyNote(r, title, audioName)], `${base}.md`, { type: "text/markdown" }));
+  downloadFile(new File([replyNote(r, title, audioName)], `${base}.txt`, { type: "text/plain" }));
   try {
-    if (navigator.canShare?.({ files })) await navigator.share({ files, title });
-    else files.forEach(downloadFile);
+    if (audio && navigator.canShare?.({ files: [audio] })) await navigator.share({ files: [audio], title });
+    else if (audio) downloadFile(audio);
     addLine("sys", t("saveReplyDone"));
   } catch (e) {
     if (e.name === "AbortError") return; // ผู้ใช้ปิดหน้าต่างแชร์เอง
-    files.forEach(downloadFile);
+    if (audio) downloadFile(audio);
     addLine("sys", t("saveReplyDone"));
   }
 }
