@@ -75,6 +75,7 @@ let micCtx = null;
 let micStream = null;
 let proc = null;
 let playCtx = null;
+let playOut = null; // ทางออกเสียงเล่น: ขยายเสียงแล้วให้ compressor กันเสียงแตก
 let nextTime = 0;
 let sources = [];
 
@@ -221,7 +222,7 @@ function playChunk(b64) {
   buf.copyToChannel(f32, 0);
   const src = playCtx.createBufferSource();
   src.buffer = buf;
-  src.connect(playCtx.destination);
+  src.connect(playOut || playCtx.destination);
   // เสียงหมดคิวแล้ว: เผื่อ 0.1 วินาทีให้ชิ้นถัดไปที่มาช้าเล็กน้อยต่อได้ไม่สะดุด
   const t = nextTime > playCtx.currentTime ? nextTime : playCtx.currentTime + 0.1;
   src.start(t);
@@ -464,6 +465,17 @@ async function start(mode) {
   // ปลดล็อกเสียงเล่นและขอไมค์ต้องเกิดจากการกดปุ่ม (ข้อกำหนดของ iOS และเบราว์เซอร์มือถือ)
   playCtx = new AudioContext({ sampleRate: 24000 });
   await playCtx.resume();
+  // เสียงตอบบนมือถือเบามาก: ขยายด้วย gain แล้วให้ compressor กันเสียงแตก
+  playOut = playCtx.createGain();
+  playOut.gain.value = 2.5;
+  const comp = playCtx.createDynamicsCompressor();
+  comp.threshold.value = -6;
+  comp.knee.value = 6;
+  comp.ratio.value = 12;
+  comp.attack.value = 0.003;
+  comp.release.value = 0.2;
+  playOut.connect(comp);
+  comp.connect(playCtx.destination);
   startBtns.forEach((b) => (b.disabled = true));
   await askMic(); // ไม่ได้ไมค์ก็ยังคุยด้วยการพิมพ์ได้
 
@@ -513,6 +525,7 @@ function stop() {
   stopPlayback();
   playCtx?.close();
   playCtx = null;
+  playOut = null;
   watchTalk(false);
   startBtns.forEach((b) => (b.disabled = false));
   voiceSel.disabled = false;
