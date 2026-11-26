@@ -524,30 +524,60 @@ $("form").onsubmit = (e) => {
   addLine("me", text);
   touch();
   textIn.value = "";
+  suggestFollowups(text);
 };
 
-// คำถามตัวอย่าง 3 ข้อ (เฉพาะหน้า NOVA): สุ่มใหม่ทุกครั้งที่เปิดหน้า เปลี่ยนภาษา และหลังกดส่ง
+// คำถามเริ่มต้น 3 ข้อ แล้วเปลี่ยนเป็นคำถามต่อเนื่องหลังถามแต่ละข้อ (เฉพาะหน้า NOVA)
 const quickRow = $("quickQs");
 quickRow.hidden = !IS_NOVA;
 const quickBtns = [...quickRow.querySelectorAll("button")];
-function pickQuick() {
-  const pool = [...(TEXT[ui].quickPool || TEXT.th.quickPool)];
-  for (let i = pool.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [pool[i], pool[j]] = [pool[j], pool[i]];
+let quickSeq = 0;
+function setQuick(list) {
+  quickBtns.forEach((b, i) => (b.textContent = list[i] || ""));
+}
+function resetQuick() {
+  setQuick(TEXT[ui].quickStart || TEXT.th.quickStart);
+}
+// แยก JSON array ของคำถาม 3 ข้อจากคำตอบของ Haiku ถ้าไม่ครบคืน [] (ปุ่มเดิมยังอยู่)
+function parseFollowups(text) {
+  const m = String(text || "").match(/\[[\s\S]*\]/);
+  if (!m) return [];
+  let arr;
+  try { arr = JSON.parse(m[0]); } catch { return []; }
+  const out = [];
+  for (const s of Array.isArray(arr) ? arr : []) {
+    const q = typeof s === "string" ? s.trim() : "";
+    if (q && q.length <= 60 && !out.includes(q)) out.push(q);
   }
-  quickBtns.forEach((b, i) => (b.textContent = pool[i]));
+  return out.length >= 3 ? out.slice(0, 3) : [];
+}
+// ขอ Haiku เสนอ 3 คำถามที่หัวข้อใกล้เคียงกับคำถามนี้ (ใช้รหัสเจ้าของเหมือนหน้า NOVA)
+async function suggestFollowups(question) {
+  const seq = ++quickSeq;
+  const token = tokenIn.value.trim();
+  if (!IS_NOVA || !token) return;
+  try {
+    const res = await fetch("/api/read", {
+      method: "POST",
+      headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+      body: JSON.stringify({ system: t("followupSys"), parts: [{ type: "text", text: `คำถาม: ${question}` }], max_tokens: 300 }),
+    });
+    if (!res.ok) return;
+    const items = parseFollowups((await res.json()).text);
+    if (items.length && seq === quickSeq) setQuick(items);
+  } catch {}
 }
 quickBtns.forEach((b) => (b.onclick = () => {
   const text = b.textContent;
+  if (!text) return;
   if (!ws || ws.readyState !== WebSocket.OPEN) return addLine("sys", t("startFirst"));
   ws.send(JSON.stringify({ type: "text", text }));
   addLine("me", text);
   touch();
-  pickQuick();
+  suggestFollowups(text);
 }));
-langSel.addEventListener("change", pickQuick);
-pickQuick();
+langSel.addEventListener("change", resetQuick);
+resetQuick();
 
 // ปุ่ม + (หน้า NOVA): แนบไฟล์ให้ NOVA อ่าน หรือวางลิงก์ลงช่องพิมพ์พร้อมคำขอสรุป แก้คำขอได้ก่อนกดส่ง
 $("plus").onclick = () => ($("plusMenu").hidden = !$("plusMenu").hidden);
