@@ -526,6 +526,17 @@ $("form").onsubmit = (e) => {
   textIn.value = "";
 };
 
+// คำถามตัวอย่าง 3 ข้อ (เฉพาะหน้า NOVA): กดแล้วส่งเหมือนพิมพ์ส่ง
+const quickRow = $("quickQs");
+quickRow.hidden = !IS_NOVA;
+quickRow.querySelectorAll("button").forEach((b) => (b.onclick = () => {
+  const text = t(b.dataset.t);
+  if (!ws || ws.readyState !== WebSocket.OPEN) return addLine("sys", t("startFirst"));
+  ws.send(JSON.stringify({ type: "text", text }));
+  addLine("me", text);
+  touch();
+}));
+
 // ปุ่ม + (หน้า NOVA): แนบไฟล์ให้ NOVA อ่าน หรือวางลิงก์ลงช่องพิมพ์พร้อมคำขอสรุป แก้คำขอได้ก่อนกดส่ง
 $("plus").onclick = () => ($("plusMenu").hidden = !$("plusMenu").hidden);
 $("addLink").onclick = () => {
