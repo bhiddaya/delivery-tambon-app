@@ -8,12 +8,49 @@ export const PRONOUNCE = {
   นิยต: "นิ-ยะ-ตะ", // คู่กัน (นิยตโพธิสัตว์) อ่านแบบเดียวกัน
 };
 
+// คำอ่านที่ใช้จริง = PRONOUNCE + ตาราง "คำอ่านสำหรับเสียง" ใน n8n (startPronounceSync) ตารางชนะเมื่อคำซ้ำ
+// เพิ่มคำใหม่ที่ตารางใน n8n ได้เลย ไม่ต้อง deploy (แอปดึงทุกชั่วโมง)
+let words = { ...PRONOUNCE };
+let pattern = buildPattern(words);
+
 // คำยาวก่อน: "อนิยต" ต้องแทนก่อน "นิยต" ที่อยู่ข้างใน
-const WORDS = Object.keys(PRONOUNCE).sort((a, b) => b.length - a.length);
-const PATTERN = WORDS.length ? new RegExp(WORDS.join("|"), "g") : null;
+function buildPattern(map) {
+  const keys = Object.keys(map)
+    .sort((a, b) => b.length - a.length)
+    .map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  return keys.length ? new RegExp(keys.join("|"), "g") : null;
+}
+
+// คำอ่านชุดที่ใช้อยู่ (ส่งให้ NOVA บน PC ทาง /config.json)
+export const pronounceWords = () => words;
+
+export function setPronounce(extra) {
+  const clean = {};
+  for (const [w, r] of Object.entries(extra || {})) {
+    if (typeof r === "string" && w.trim() && r.trim()) clean[w.trim()] = r.trim();
+  }
+  words = { ...PRONOUNCE, ...clean };
+  pattern = buildPattern(words);
+  return Object.keys(words).length;
+}
 
 // ข้อความสำหรับเครื่องสังเคราะห์เสียง: ใช้คำอ่านติดกันไม่มีขีด ("อะนิยะตะโพธิสัตว์")
-export const sayWords = (text) => (PATTERN ? String(text).replace(PATTERN, (w) => PRONOUNCE[w].replace(/-/g, "")) : String(text));
+export const sayWords = (text) => (pattern ? String(text).replace(pattern, (w) => words[w].replace(/-/g, "")) : String(text));
+
+// ดึงตารางคำอ่านจาก n8n ตอนเริ่มและทุกชั่วโมง ดึงไม่ได้ใช้ชุดเดิมต่อ (เสียงไม่หยุด) -> promise ของรอบแรก
+export function startPronounceSync(url, fetchFn = fetch, everyMs = 3_600_000) {
+  const load = async () => {
+    try {
+      const res = await fetchFn(url, { signal: AbortSignal.timeout(10_000) });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      console.log(`pronounce: ${setPronounce((await res.json()).words)} คำ`);
+    } catch (e) {
+      console.error("pronounce sync failed:", e.message);
+    }
+  };
+  setInterval(load, everyMs).unref();
+  return load();
+}
 
 // คำที่คลังคำสอนสะกดผิดมาจากต้นฉบับ (สแกน/พิมพ์ผิด): แก้ตอนค้นเจอ (pickSources ใน teachings.mjs)
 // Haiku จึงเห็นคำที่ถูก ทั้งเว็บ NOVA และ LINE เพิ่มคำใหม่ที่นี่ แล้ว deploy

@@ -54,6 +54,8 @@ export function loadConfig(env = process.env) {
     // iApp (หูและปากภาษาไทย) ใช้ในหน้า /lab
     iappApiKey: env.IAPP_API_KEY || "",
     elevenApiKey: env.ELEVENLABS_API_KEY || "",
+    // ตารางคำอ่าน "คำอ่านสำหรับเสียง" ใน n8n (workflow rDVjIL66VJ4ywXRe) ตั้งเป็นค่าว่างเพื่อปิด
+    pronounceUrl: env.PRONOUNCE_URL ?? "http://n8n:5678/webhook/pronounce-words",
     // ข้อความที่ใช้ตอบเมื่อพบสัญญาณวิกฤต
     crisisMessage:
       "ถ้าคุณกำลังคิดทำร้ายตัวเองหรือไม่อยากอยู่ต่อ กรุณาโทร 1323 สายด่วนสุขภาพจิต หรือ 1669 ถ้าเป็นเหตุฉุกเฉินตอนนี้",

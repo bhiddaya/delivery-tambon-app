@@ -96,6 +96,18 @@ test("คำอ่านเฉพาะ: อนิยต/นิยต เปล�
   assert.match(sayable("อนิยตโพธิสัตว์"), /อะนิยะตะโพธิสัตว์/);
 });
 
+test("ตารางคำอ่านจาก n8n: รวมกับคำเดิม คำยาวก่อน ดึงไม่ได้ใช้ชุดเดิมต่อ", async () => {
+  const { sayWords, setPronounce, startPronounceSync, pronounceWords } = await import("../src/pronounce.mjs");
+  const table = { words: { ฌาน: "ชาน", ปฐมฌาน: "ปะ-ถม-มะ-ชาน", เสีย: 5 } };
+  await startPronounceSync("http://n8n/webhook/pronounce-words", async () => ({ ok: true, json: async () => table }));
+  assert.equal(sayWords("ปฐมฌาน และฌาน กับอนิยต"), "ปะถมมะชาน และชาน กับอะนิยะตะ");
+  assert.equal(pronounceWords().เสีย, undefined); // ค่าที่ไม่ใช่ข้อความถูกข้าม
+  await startPronounceSync("http://n8n/webhook/pronounce-words", async () => ({ ok: false, status: 500 }));
+  assert.equal(sayWords("ฌาน"), "ชาน"); // ดึงไม่ได้ ใช้ชุดเดิมต่อ
+  setPronounce({}); // คืนค่าเดิมให้ test อื่น
+  assert.equal(sayWords("ฌาน"), "ฌาน");
+});
+
 test("คำสะกดผิดจากต้นฉบับ: หดหู -> หดหู่ (ไม่ซ้ำวรรณยุกต์) และ ํา -> ำ แก้ตอนค้นเจอ", async () => {
   const { fixSpelling } = await import("../src/pronounce.mjs");
   const { pickSources } = await import("../src/teachings.mjs");

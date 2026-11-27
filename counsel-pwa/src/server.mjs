@@ -39,7 +39,7 @@ import {
   tidyThai,
 } from "./paxa.mjs";
 import { COUNSEL_RULES, NOVA_PROMPT, READERS, voiceCounselPrompt } from "./prompts.mjs";
-import { PRONOUNCE, sayWords } from "./pronounce.mjs";
+import { pronounceWords, sayWords, startPronounceSync } from "./pronounce.mjs";
 import { createKeyPicker } from "./gemini-keys.mjs";
 import { MAX_FILE, READ_FILE_TOOL, READ_LINK_TOOL, createLinkReader, toContent } from "./links.mjs";
 
@@ -72,6 +72,7 @@ const chat = canSearch && canCompose ? createChat(config) : null;
 // คำถามภาษาอื่น: แปลเป็นคำค้นไทยก่อนค้นคลัง (คำตอบยังเป็นภาษาของผู้ถาม)
 const toThaiQuery = canCompose ? createQueryTranslator(config) : async (q) => q;
 const paxa = config.paxaApiKey ? createPaxa(config.paxaApiKey) : null;
+if (config.pronounceUrl) startPronounceSync(config.pronounceUrl);
 const eleven = config.elevenApiKey ? createEleven(config.elevenApiKey) : null;
 // เสียงพูดแทน Gemini: "el:<voice_id>" = ElevenLabs, ชื่อใน PAXA_VOICES = Paxa
 const isElevenVoice = (v) => !!eleven && typeof v === "string" && v.startsWith(ELEVEN_PREFIX) && v.length > ELEVEN_PREFIX.length;
@@ -488,7 +489,7 @@ const server = createServer(async (req, res) => {
     res.writeHead(200, { "content-type": MIME[".json"], "cache-control": "no-store" });
     // elevenVoices: เลือกได้ทุกคน แต่ใช้จริงได้เฉพาะรหัสเจ้าของ (คนอื่นจะได้เสียง Gemini แทน)
     // pronounce: คำอ่านเฉพาะ NOVA บน PC เอาไปใส่ system prompt ของ Gemini (แก้ที่ pronounce.mjs ที่เดียว)
-    res.end(JSON.stringify({ paxaVoices: paxa ? PAXA_VOICES : {}, elevenVoices: await elevenVoiceList(), elevenEar: !!eleven, pronounce: PRONOUNCE }));
+    res.end(JSON.stringify({ paxaVoices: paxa ? PAXA_VOICES : {}, elevenVoices: await elevenVoiceList(), elevenEar: !!eleven, pronounce: pronounceWords() }));
     return;
   }
   const filePath = normalize(join(publicDir, urlPath));
