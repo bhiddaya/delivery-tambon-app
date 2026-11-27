@@ -50,6 +50,13 @@
 </head>
 <body>
 <main>
+  <!-- เปิดจากแอป LINE/Facebook: ไมค์ใช้ไม่ได้ ให้กดเปิดในเบราว์เซอร์ (app.js ซ่อนไว้เมื่อเปิดในเบราว์เซอร์ปกติ) -->
+  <div id="lineBanner" class="card" hidden>
+    <p class="hint" data-t="lineBanner"></p>
+    <div style="height:8px"></div>
+    <button id="lineOpen" type="button" data-t="lineOpen"></button>
+    <p class="hint" id="lineIos" data-t="lineIos" hidden></p>
+  </div>
   <h1 id="title" data-t="title">ที่ปรึกษา</h1>
 
   <div id="orb" hidden aria-hidden="true"></div>
@@ -153,7 +160,7 @@
     <button id="saveReply" type="button" class="secondary" data-t="saveReply">บันทึกคำตอบนี้ลงมือถือ</button>
   </section>
 
-  <p class="hint" data-t="hint">หากมีความคิดทำร้ายตัวเอง โทร 1323 หรือ 1669 ทันที แอปนี้ไม่ใช่การรักษาจากจิตแพทย์หรือนักจิตวิทยา</p>
+  <p class="hint" id="crisisHint" data-t="hint">หากมีความคิดทำร้ายตัวเอง โทร 1323 หรือ 1669 ทันที แอปนี้ไม่ใช่การรักษาจากจิตแพทย์หรือนักจิตวิทยา</p>
 </main>
 <script src="/app.js" type="module"></script>
 </body>

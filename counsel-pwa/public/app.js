@@ -59,6 +59,7 @@ function applyTexts() {
   if (IS_NOVA) {
     $("title").textContent = "NOVA";
     $("tokenLabel").textContent = t("ownerCode");
+    $("crisisHint").hidden = true; // หน้า NOVA ไม่แสดงบรรทัดเบอร์ฉุกเฉินท้ายหน้า (เจ้าของเลือก 26 พ.ย. 2569) หน้าปรึกษาทั่วไปยังแสดงอยู่
   }
   if (!ws) statusEl.textContent = t("notConnected");
 }
@@ -279,6 +280,17 @@ function stopPlayback() {
 
 // เบราว์เซอร์ในแอป (LINE, Facebook, Instagram, Android WebView) มักไม่ให้ใช้ไมค์
 const IN_APP = /Line\/|FBAN|FBAV|Instagram|; wv\)/i.test(navigator.userAgent);
+// แบนเนอร์บนสุดเมื่อเปิดในแอป: Android กดแล้วเปิด Chrome ให้เลย, iPhone ต้องใช้เมนู ⋮ ของแอปเอง
+if (IN_APP) {
+  const isAndroid = /Android/i.test(navigator.userAgent);
+  $("lineBanner").hidden = false;
+  $("lineIos").hidden = isAndroid;
+  $("lineOpen").onclick = () => {
+    if (!isAndroid) return;
+    const u = new URL(location.href);
+    location.href = `intent://${u.host}${u.pathname}${u.search}#Intent;scheme=https;end`;
+  };
+}
 
 // ขอไมค์ตอนกดปุ่ม (ในจังหวะที่ผู้ใช้กด) บางเบราว์เซอร์ปฏิเสธถ้าขอทีหลัง
 async function askMic() {
@@ -489,6 +501,8 @@ async function start(mode) {
   addLine("sys", t("started", modeName(mode)));
   if (mode === "interpret") addLine("sys", t("interpretHow", ...pairSels.map((s) => s.selectedOptions[0].text)));
   curMode = mode;
+  // แปลสด: ซ่อนคำถามตัวอย่างและคำถามต่อ ไม่งั้นคำถามธรรมะที่กดจะถูกแปลทั้งหมด
+  quickRow.hidden = !IS_NOVA || mode === "interpret";
   const scheme = location.protocol === "https:" ? "wss" : "ws";
   ws = new WebSocket(`${scheme}://${location.host}/ws`);
   const ear = $("earBox").hidden ? "gemini" : $("ear").value;
@@ -521,6 +535,7 @@ function stop() {
   clearInterval(idleTimer);
   ws?.close();
   ws = null;
+  quickRow.hidden = !IS_NOVA; // จบแล้ว คำถามตัวอย่างกลับมา (เฉพาะหน้า NOVA)
   stopMic();
   stopPlayback();
   playCtx?.close();
@@ -579,7 +594,7 @@ function parseFollowups(text) {
 async function suggestFollowups(question) {
   const seq = ++quickSeq;
   const token = tokenIn.value.trim();
-  if (!IS_NOVA || !token) return;
+  if (!IS_NOVA || !token || curMode === "interpret") return; // แปลสดไม่ต้องเสนอคำถามต่อ
   try {
     const res = await fetch("/api/read", {
       method: "POST",
@@ -602,6 +617,37 @@ quickBtns.forEach((b) => (b.onclick = () => {
 }));
 langSel.addEventListener("change", resetQuick);
 resetQuick();
+
+// เปิดหน้า NOVA ทุกครั้ง: ให้ Haiku ตั้งคำถามตัวอย่างใหม่ 3 ข้อ ไม่ซ้ำกับที่เคยขึ้นบนหน้านี้ (จำไว้ 30 ข้อ)
+const NOVA_ASKED_KEY = "novaAsked";
+function askedBefore() {
+  try {
+    return JSON.parse(readStore(NOVA_ASKED_KEY) || "[]");
+  } catch {
+    return [];
+  }
+}
+async function freshQuestions() {
+  const token = tokenIn.value.trim();
+  if (!IS_NOVA || !token) return;
+  const seq = ++quickSeq;
+  const avoid = askedBefore();
+  try {
+    const res = await fetch("/api/read", {
+      method: "POST",
+      headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+      body: JSON.stringify({ system: t("freshSys"), parts: [{ type: "text", text: avoid.length ? `ไม่ซ้ำกับ: ${avoid.join(" | ")}` : "เริ่มได้เลย" }], max_tokens: 300 }),
+    });
+    if (!res.ok) return;
+    const items = parseFollowups((await res.json()).text);
+    if (!items.length || seq !== quickSeq) return; // คนกดคำถามไปแล้ว ไม่ทับ
+    setQuick(items);
+    try {
+      localStorage.setItem(NOVA_ASKED_KEY, JSON.stringify([...items, ...avoid].slice(0, 30)));
+    } catch {}
+  } catch {}
+}
+freshQuestions();
 
 // ปุ่ม + (หน้า NOVA): แนบไฟล์ให้ NOVA อ่าน หรือวางลิงก์ลงช่องพิมพ์พร้อมคำขอสรุป แก้คำขอได้ก่อนกดส่ง
 $("plus").onclick = () => ($("plusMenu").hidden = !$("plusMenu").hidden);

@@ -53,10 +53,14 @@ export const TEXT = {
     novaDhamma: "สนทนาธรรมะ",
     quickStart: ["อริยสัจ 4 คืออะไร", "อนัตตาคืออะไร", "สัมมาสมาธิคืออะไร"],
     followupSys: "คุณเสนอคำถามต่อเนื่องสำหรับการเรียนธรรมะ จากคำถามที่ผู้ใช้ถาม เสนอ 3 คำถามที่หัวข้อใกล้เคียงกันและเป็นขั้นถัดไปในการเรียน ตอบเฉพาะ JSON array ของข้อความ 3 ข้อ ไม่มีคำอธิบายอื่น แต่ละข้อไม่เกิน 40 ตัวอักษร ใช้ภาษาเดียวกับคำถาม",
+    freshSys: "ตั้งคำถามสั้น ๆ 3 ข้อที่ผู้ใช้อาจอยากถามเรื่องพุทธธรรม หัวข้อแต่ละข้อต่างกัน และไม่ซ้ำกับรายการที่ให้มา ตอบเฉพาะ JSON array ของข้อความ 3 ข้อ ไม่มีคำอธิบายอื่น แต่ละข้อไม่เกิน 40 ตัวอักษร เป็นภาษาไทย",
     hint: "หากมีความคิดทำร้ายตัวเอง โทร 1323 หรือ 1669 ทันที แอปนี้ไม่ใช่การรักษาจากจิตแพทย์หรือนักจิตวิทยา",
     speaking: "🔊 กำลังพูด… ฟังจบแล้วพูดต่อได้เลย",
     listening: "🎤 กำลังฟัง… พูดได้เลย",
     micTail: " ระหว่างนี้พิมพ์ข้อความแทนได้",
+    lineBanner: "เปิดจากแอป LINE ไมค์ใช้ไม่ได้ กดปุ่มด้านล่างเพื่อเปิดในเบราว์เซอร์",
+    lineOpen: "เปิดในเบราว์เซอร์",
+    lineIos: 'iPhone: กด ⋮ หรือ … มุมบน แล้วเลือก "เปิดในเบราว์เซอร์" ก่อน',
     micInApp: 'แอปนี้เปิดไมค์ไม่ได้ กด ⋮ (หรือ …) มุมบน แล้วเลือก "เปิดในเบราว์เซอร์" หรือ "เปิดใน Chrome" แล้วกดเริ่มใหม่',
     micDenied:
       "สิทธิ์ไมค์ของเว็บนี้ถูกปิดอยู่ เปิดได้ 2 ทาง แล้วกด จบ และเริ่มใหม่:\n" +
@@ -142,10 +146,14 @@ export const TEXT = {
     novaDhamma: "Dhamma conversation",
     quickStart: ["What are the Four Noble Truths?", "What is anatta (non-self)?", "What is samma samadhi?"],
     followupSys: "You suggest follow-up questions for studying Dhamma, based on the user's question. Suggest 3 questions on closely related topics that are the next step in learning. Reply only with a JSON array of 3 strings, no other text, each under 40 characters, in the same language as the question.",
+    freshSys: "Write 3 short questions someone might ask about Buddhist teachings. Each on a different topic, none repeating the given list. Reply only with a JSON array of 3 strings, no other text, each under 40 characters, in English.",
     hint: "If you are thinking of hurting yourself, call 1323 or 1669 now. This app is not treatment by a psychiatrist or psychologist.",
     speaking: "🔊 Speaking… talk again when it finishes",
     listening: "🎤 Listening… go ahead",
     micTail: " Meanwhile you can type instead.",
+    lineBanner: "Opened from LINE, the microphone will not work here. Tap the button below to open in your browser.",
+    lineOpen: "Open in browser",
+    lineIos: 'iPhone: tap ⋮ or … at the top first, then choose "Open in browser".',
     micInApp: 'This app cannot use the microphone. Tap ⋮ (or …) at the top, choose "Open in browser" or "Open in Chrome", then start again.',
     micDenied:
       "Microphone access for this site is off. Turn it on in one of two ways, then press End and start again:\n" +
