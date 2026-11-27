@@ -590,8 +590,15 @@ function parseFollowups(text) {
   }
   return out.length >= 3 ? out.slice(0, 3) : [];
 }
+// คำสั้นหรือแท็กเสียงที่หูถอดมา ("ครับ", "はい 。", "[laughs]") ไม่ใช่คำถาม: ไม่เสนอคำถามต่อ ปุ่มเดิมอยู่ต่อ
+const isQuestion = (text) => (String(text).replace(/\[[^\]]*\]/g, "").match(/[\p{L}\p{N}]/gu) || []).length >= 6;
+// คำถามต่อเนื่องเป็นภาษาที่เลือก (อัตโนมัติ = ภาษาหน้าจอ) ไม่ตามภาษาของคำถาม
+// (28 พ.ย. 2569 NOVA บน PC ถอด "ครับ" เป็น "はい 。" แล้วปุ่มกลายเป็นภาษาญี่ปุ่น)
+const followupLang = () =>
+  langSel.value === "auto" ? (ui === "th" ? "Thai" : "English") : langSel.selectedOptions[0]?.textContent || "Thai";
 // ขอ Haiku เสนอ 3 คำถามที่หัวข้อใกล้เคียงกับคำถามนี้ (ใช้รหัสเจ้าของเหมือนหน้า NOVA)
 async function suggestFollowups(question) {
+  if (!isQuestion(question)) return;
   const seq = ++quickSeq;
   const token = tokenIn.value.trim();
   if (!IS_NOVA || !token || curMode === "interpret") return; // แปลสดไม่ต้องเสนอคำถามต่อ
@@ -599,7 +606,7 @@ async function suggestFollowups(question) {
     const res = await fetch("/api/read", {
       method: "POST",
       headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
-      body: JSON.stringify({ system: t("followupSys"), parts: [{ type: "text", text: `คำถาม: ${question}` }], max_tokens: 300 }),
+      body: JSON.stringify({ system: `${t("followupSys")} Language: ${followupLang()}.`, parts: [{ type: "text", text: `คำถาม: ${question}` }], max_tokens: 1000 }),
     });
     if (!res.ok) return;
     const items = parseFollowups((await res.json()).text);
@@ -636,7 +643,7 @@ async function freshQuestions() {
     const res = await fetch("/api/read", {
       method: "POST",
       headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
-      body: JSON.stringify({ system: t("freshSys"), parts: [{ type: "text", text: avoid.length ? `ไม่ซ้ำกับ: ${avoid.join(" | ")}` : "เริ่มได้เลย" }], max_tokens: 300 }),
+      body: JSON.stringify({ system: t("freshSys"), parts: [{ type: "text", text: avoid.length ? `ไม่ซ้ำกับ: ${avoid.join(" | ")}` : "เริ่มได้เลย" }], max_tokens: 1000 }),
     });
     if (!res.ok) return;
     const items = parseFollowups((await res.json()).text);
