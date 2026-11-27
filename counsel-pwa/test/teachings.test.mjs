@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createTeachingSearch, pickSources, shortCite } from "../src/teachings.mjs";
+import { createTeachingCount, createTeachingSearch, pickSources, shortCite } from "../src/teachings.mjs";
 import { stripTags } from "../src/provider.mjs";
 
 const pt = (type, file, entry, text) => ({ payload: { type, file, entry, cite: `${file}-${entry}`, text } });
@@ -34,6 +34,19 @@ test("ค้นจริงผ่าน fetch: embed แล้วค้น 3 ป
   assert.deepEqual(calls[1].body.searches.map((s) => s.limit), [12, 12, 9]); // โหมดถามธรรมะ 4/4/3 x3
   assert.match(out.text, /^<sources>\n\[S1\] \(หนังสือ\) b-1\nข้อความหนังสือ\n<\/sources>$/);
   assert.deepEqual(out.cites, ["หนังสือ: b-1"]);
+});
+
+test("นับจำนวนชิ้นรวมและแยก 3 ประเภทด้วยกุญแจอ่านอย่างเดียว", async () => {
+  const calls = [];
+  const fakeFetch = async (url, init) => {
+    const body = JSON.parse(init.body);
+    calls.push({ url, key: init.headers["api-key"], body });
+    const kind = body.filter?.must[0].match.value;
+    return { ok: true, json: async () => ({ result: { count: { book: 3, sermon: 2, tipitaka: 1 }[kind] ?? 6 } }) };
+  };
+  const counts = await createTeachingCount({ qdrantUrl: "http://qdrant:6333", qdrantReadKey: "ro" }, fakeFetch)();
+  assert.deepEqual(counts, { total: 6, book: 3, sermon: 2, tipitaka: 1 });
+  assert.ok(calls.every((c) => c.url === "http://qdrant:6333/collections/dhamma_v1/points/count" && c.key === "ro" && c.body.exact));
 });
 
 test("ที่มาบนจอตัดรหัสไฟล์คำเทศน์ออก", () => {

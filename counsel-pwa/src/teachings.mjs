@@ -71,6 +71,18 @@ export function formatSources(sources, style = true) {
   return `<sources>\n${body}\n</sources>`;
 }
 
+// นับจำนวนชิ้นในคลัง -> { total, book, sermon, tipitaka }
+export function createTeachingCount(config, fetchFn = fetch) {
+  const url = `${config.qdrantUrl}/collections/dhamma_v1/points/count`;
+  const count = async (filter) =>
+    (await postJson(fetchFn, url, { exact: true, ...(filter ? { filter } : {}) }, { "api-key": config.qdrantReadKey })).result.count;
+  return async function countTeachings() {
+    const out = { total: await count() };
+    for (const kind of KINDS) out[kind] = await count({ must: [{ key: "type", match: { value: kind } }] });
+    return out;
+  };
+}
+
 export function createTeachingSearch(config, fetchFn = fetch) {
   const embedUrl = `https://api.cloudflare.com/client/v4/accounts/${config.cfAccountId}/ai/run/@cf/baai/bge-m3`;
   const queryUrl = `${config.qdrantUrl}/collections/dhamma_v1/points/query/batch`;

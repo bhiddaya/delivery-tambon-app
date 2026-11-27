@@ -11,7 +11,7 @@ import { findPerson, loadConfig, VOICES } from "./config.mjs";
 import { hasCrisisSignal } from "./safety.mjs";
 import { createDailyLimiter } from "./ratelimit.mjs";
 import { connectGeminiLive, createFakeProvider } from "./provider.mjs";
-import { createTeachingSearch, formatSources } from "./teachings.mjs";
+import { createTeachingCount, createTeachingSearch, formatSources } from "./teachings.mjs";
 import {
   SPEAKER_RULE,
   createChat,
@@ -65,6 +65,7 @@ const limiter = createDailyLimiter(config.dailyLimitPerToken);
 const useFake = process.env.PROVIDER === "fake";
 const canSearch = !!(config.cfAccountId && config.cfApiToken && config.qdrantReadKey);
 const searchTeachings = canSearch ? createTeachingSearch(config) : null;
+const countTeachings = canSearch ? createTeachingCount(config) : null;
 const canCompose = !!(config.openrouterKey || (config.llmBridgeUrl && config.llmBridgeSecret));
 const compose = canSearch && canCompose ? createComposer(config) : null;
 const chat = canSearch && canCompose ? createChat(config) : null;
@@ -288,6 +289,35 @@ async function handleLineAnswer(req, res) {
   }
 }
 
+// POST /api/line/search (กุญแจเดียวกับ /api/line/answer): ค้นคลังอย่างเดียว ไม่เรียบเรียง ไม่เรียก AI
+// n8n workflow "ค้นคลังคำสอนสำหรับ Claude" ใช้ค้นก่อนตอบเรื่องธรรมะและปัญหาชีวิต
+// body { query, mode: "dhamma" | "counsel" } -> { sources: [{id,type,cite,text}] } · { count: true } -> { counts }
+const lineSearchLimiter = createDailyLimiter(500); // แยกจากโควตา LINE
+async function handleLineSearch(req, res) {
+  if (!config.lineToken || bearer(req) !== config.lineToken) return reply(res, 401, { error: "กุญแจไม่ถูกต้อง" });
+  if (!searchTeachings) return reply(res, 503, { error: "ยังไม่เปิดใช้การค้น" });
+  let d;
+  try {
+    d = await readJson(req);
+  } catch {
+    return reply(res, 400, { error: "รูปแบบข้อมูลไม่ถูกต้อง" });
+  }
+  const wantCount = d.count === true;
+  const query = String(d.query || "").trim().slice(0, 1000);
+  const mode = d.mode === "counsel" ? "counsel" : "dhamma";
+  if (!wantCount && !query) return reply(res, 400, { error: "ไม่มีคำค้น" });
+  if (!lineSearchLimiter.allow("search")) return reply(res, 429, { error: "วันนี้ใช้งานครบจำนวนแล้ว" });
+  try {
+    if (wantCount) return reply(res, 200, { counts: await countTeachings() });
+    const found = await searchTeachings(await toThaiQuery(query), mode);
+    console.log(`api/line/search: ${mode} ชิ้น ${found.sources.length} | ${query.slice(0, 80)}`);
+    reply(res, 200, { sources: found.sources });
+  } catch (e) {
+    console.error("api/line/search failed:", e.message);
+    reply(res, 502, { error: `ค้นไม่สำเร็จ: ${e.message}` });
+  }
+}
+
 // POST /api/stt (รหัสเจ้าของ): NOVA บน PC ใช้ ElevenLabs เป็นหู ส่งเสียงทีละประโยค (wav) -> { text }
 async function handleStt(req, res) {
   const token = bearer(req);
@@ -451,6 +481,7 @@ const server = createServer(async (req, res) => {
   if (path === "/api/tts" && req.method === "POST") return handleTts(req, res);
   if (path === "/api/read" && req.method === "POST") return handleRead(req, res);
   if (path === "/api/line/answer" && req.method === "POST") return handleLineAnswer(req, res);
+  if (path === "/api/line/search" && req.method === "POST") return handleLineSearch(req, res);
   if (path === "/api/stt" && req.method === "POST") return handleStt(req, res);
   const urlPath = path === "/" || path === "/nova" ? "/index.html" : path === "/lab" ? "/lab.html" : path; // /nova = หน้าเดียวกัน แสดงแบบ NOVA
   if (urlPath === "/config.json") {
