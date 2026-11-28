@@ -34,8 +34,25 @@ export function setPronounce(extra) {
   return Object.keys(words).length;
 }
 
+// แทนเฉพาะเมื่อคำนั้นอยู่ครบทั้งคำ (ขอบคำตรงกับที่ตัวตัดคำภาษาไทยตัด) ไม่แทนกลางคำยาว:
+// ถ้ามี กรรม -> กำ คำว่า "กรรมการ" ต้องไม่กลายเป็น "กำการ"
+const segmenter = new Intl.Segmenter("th", { granularity: "word" });
+function wordEdges(text) {
+  const edges = new Set([0, text.length]);
+  for (const s of segmenter.segment(text)) edges.add(s.index).add(s.index + s.segment.length);
+  return edges;
+}
+
 // ข้อความสำหรับเครื่องสังเคราะห์เสียง: ใช้คำอ่านติดกันไม่มีขีด ("อะนิยะตะโพธิสัตว์")
-export const sayWords = (text) => (pattern ? String(text).replace(pattern, (w) => words[w].replace(/-/g, "")) : String(text));
+export const sayWords = (text) => {
+  const t = String(text);
+  if (!pattern) return t;
+  let edges = null;
+  return t.replace(pattern, (w, at) => {
+    edges ??= wordEdges(t);
+    return edges.has(at) && edges.has(at + w.length) ? words[w].replace(/-/g, "") : w;
+  });
+};
 
 // ดึงตารางคำอ่านจาก n8n ตอนเริ่มและทุกชั่วโมง ดึงไม่ได้ใช้ชุดเดิมต่อ (เสียงไม่หยุด) -> promise ของรอบแรก
 export function startPronounceSync(url, fetchFn = fetch, everyMs = 3_600_000) {

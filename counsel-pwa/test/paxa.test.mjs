@@ -108,6 +108,14 @@ test("ตารางคำอ่านจาก n8n: รวมกับคำ�
   assert.equal(sayWords("ฌาน"), "ฌาน");
 });
 
+test("แทนเฉพาะทั้งคำ: กรรม -> กำ ไม่ทำให้ กรรมการ/ธรรมชาติ เพี้ยน แต่คำผสมที่ตัดได้ยังแทน", async () => {
+  const { sayWords, setPronounce } = await import("../src/pronounce.mjs");
+  setPronounce({ กรรม: "กำ", ธรรม: "ทำ", ฌาน: "ชาน", ทุติยฌาน: "ทุ-ติ-ยะ-ชาน" });
+  assert.equal(sayWords("กรรมการ ผลของกรรม ธรรมชาติ"), "กรรมการ ผลของกำ ธรรมชาติ");
+  assert.equal(sayWords("ทุติยฌาน และฌาน"), "ทุติยะชาน และชาน");
+  setPronounce({});
+});
+
 test("คำสะกดผิดจากต้นฉบับ: หดหู -> หดหู่ (ไม่ซ้ำวรรณยุกต์) และ ํา -> ำ แก้ตอนค้นเจอ", async () => {
   const { fixSpelling } = await import("../src/pronounce.mjs");
   const { pickSources } = await import("../src/teachings.mjs");
