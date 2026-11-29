@@ -102,6 +102,15 @@
     <label for="speed"><span data-t="speedLabel">ความเร็วพูด</span> <b id="speedVal">1.00×</b></label>
     <input id="speed" type="range" min="0.7" max="1.2" step="0.05" value="1" style="padding:0">
     <p id="speedNote" class="hint" data-t="speedGemini" hidden>เสียง Gemini ปรับความเร็วไม่ได้ เลือกเสียง Paxa หรือ ElevenLabs ถ้าต้องการปรับ</p>
+    <!-- หน้า NOVA: ยืนยันและแยกผู้พูด (จำเสียงคนละชื่อ เสียงที่ไม่รู้จักไม่ถูกส่งให้ NOVA) -->
+    <div id="voiceBox" hidden>
+      <label data-t="speakersLabel">ผู้พูด (จำเสียงคนละชื่อ เสียงที่ไม่รู้จักไม่ถูกส่งให้ NOVA)</label>
+      <div class="row">
+        <button id="voiceEnroll" type="button" class="secondary" data-t="voiceEnroll">จำเสียง</button>
+        <label style="display:flex; align-items:center; justify-content:center; gap:6px; margin:0; font-size:15px; color:var(--fg); border:1px solid var(--line); border-radius:8px"><input id="voiceOnly" type="checkbox" style="width:auto; margin:0"> <span data-t="voiceOnly">เฉพาะคนที่จำ</span></label>
+      </div>
+      <p id="voicePeople" class="hint"></p>
+    </div>
     <label for="length" data-t="lengthLabel">ความยาวคำตอบ (เลือกก่อนกดเริ่ม)</label>
     <select id="length">
       <option value="1" data-t="len1">๑ สั้นมาก (1-2 ประโยค)</option>

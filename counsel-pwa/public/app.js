@@ -132,6 +132,88 @@ voiceSel.addEventListener("change", updateSpeed);
 if (/^[1-5]$/.test(readStore(KEYS.length) || "")) $("length").value = readStore(KEYS.length);
 voiceSel.value = savedVoice || (IS_NOVA ? "Charon" : "Kore");
 updateSpeed();
+
+// หน้า NOVA: ยืนยันและแยกผู้พูด (เจ้าของสั่ง 30 พ.ย. 2569) จำเสียงคนละชื่อ ติ๊ก "เฉพาะคนที่จำ" แล้วเซิร์ฟเวอร์
+// ตรวจลายเสียงต้นประโยคก่อนส่งให้ NOVA (voiceprints.mjs) เสียงทีวี คนแปลกหน้า เสียง NOVA เอง ไม่ถูกส่ง
+// ลายเสียงบนเว็บแยกจาก NOVA บน PC (ไมค์มือถือกับไมค์ PC ให้เสียงต่างกัน)
+const ENROLL_S = 12;
+const voiceOnlyIn = $("voiceOnly");
+$("voiceBox").hidden = !IS_NOVA;
+voiceOnlyIn.checked = readStore("novaVoiceOnly") === "1";
+let enrolling = false; // ระหว่างจำเสียง ไมค์ไม่ส่งเสียงให้ NOVA
+async function loadPeople() {
+  const token = tokenIn.value.trim();
+  if (!IS_NOVA || !token) return;
+  try {
+    const res = await fetch("/api/voice/people", { headers: { authorization: `Bearer ${token}` } });
+    if (!res.ok) return;
+    const { people } = await res.json();
+    $("voicePeople").textContent = t("voicePeople", people.join(", "));
+    if (!people.length) voiceOnlyIn.checked = false;
+  } catch {}
+}
+voiceOnlyIn.onchange = () => {
+  try {
+    localStorage.setItem("novaVoiceOnly", voiceOnlyIn.checked ? "1" : "0");
+  } catch {}
+  if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "speaker_check", on: voiceOnlyIn.checked }));
+};
+$("voiceEnroll").onclick = async () => {
+  const token = tokenIn.value.trim();
+  if (!token) return addLine("sys", t("needOwner"));
+  const name = (prompt(t("voiceName"), "") || "").trim();
+  if (!name) return;
+  if (!micStream && !(await askMic())) return;
+  enrolling = true;
+  $("voiceEnroll").disabled = true;
+  const ctx = new AudioContext();
+  const src = ctx.createMediaStreamSource(micStream);
+  const rec = ctx.createScriptProcessor(4096, 1, 1);
+  const mute = ctx.createGain();
+  mute.gain.value = 0;
+  const parts = [];
+  rec.onaudioprocess = (ev) => parts.push(downsample(ev.inputBuffer.getChannelData(0), ctx.sampleRate, 16000));
+  src.connect(rec);
+  rec.connect(mute);
+  mute.connect(ctx.destination);
+  for (let s = ENROLL_S; s > 0; s--) {
+    statusEl.textContent = t("voiceRec", name, s);
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+  rec.disconnect();
+  src.disconnect();
+  ctx.close();
+  enrolling = false;
+  $("voiceEnroll").disabled = false;
+  statusEl.textContent = ws ? "" : t("notConnected");
+  const all = new Float32Array(parts.reduce((n, p) => n + p.length, 0));
+  let at = 0;
+  for (const p of parts) {
+    all.set(p, at);
+    at += p.length;
+  }
+  try {
+    const res = await fetch("/api/voice/enroll", {
+      method: "POST",
+      headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+      body: JSON.stringify({ name, pcm: floatToPcm16Base64(all) }),
+    });
+    const out = await res.json().catch(() => ({}));
+    if (!res.ok) return addLine("sys", t("voiceFail", out.error || res.status));
+    if (!out.saved) return addLine("sys", t("voiceShort", Math.round(out.seconds * 10) / 10));
+    addLine("sys", t("voiceSaved", name, out.people.join(", ")));
+    $("voicePeople").textContent = t("voicePeople", out.people.join(", "));
+    if (!voiceOnlyIn.checked) {
+      voiceOnlyIn.checked = true;
+      voiceOnlyIn.onchange();
+    }
+  } catch (e) {
+    addLine("sys", t("voiceFail", e.message));
+  }
+};
+tokenIn.addEventListener("change", loadPeople);
+loadPeople();
+let pendingWho = ""; // ชื่อคนพูด (จากลายเสียง) ใส่หน้าข้อความที่ได้ยินบรรทัดถัดไป
 // เสียง Paxa Labs แสดงเฉพาะเมื่อเซิร์ฟเวอร์มี key
 fetch("/config.json")
   .then((r) => r.json())
@@ -369,7 +451,8 @@ function startMic() {
     if (!ws || ws.readyState !== WebSocket.OPEN) return;
     // ระหว่างผู้ช่วยพูด (และอีกครึ่งวินาทีหลังจบ) ไม่ส่งเสียงไมค์ กันเสียงลำโพงย้อนเข้าไมค์
     // จนผู้ช่วยได้ยินตัวเองแล้วตอบวนหรือตัดคำตอบตัวเอง ponytail: พูดแทรกระหว่างผู้ช่วยพูดไม่ได้ ถ้าต้องการค่อยเพิ่มปุ่มหยุด
-    if (isSpeaking(0.5)) return;
+    // 0.8 วินาที (เดิม 0.5) เท่ากับ NOVA บน PC: ลำโพงทีวี/บลูทูธเล่นเสียงช้ากว่า (30 พ.ย. 2569)
+    if (isSpeaking(0.8) || enrolling) return;
     const input = ev.inputBuffer.getChannelData(0);
     let peak = 0;
     for (let i = 0; i < input.length; i += 4) peak = Math.max(peak, Math.abs(input[i]));
@@ -415,9 +498,19 @@ function handle(msg) {
     case "interrupted":
       stopPlayback();
       break;
+    case "speaker":
+      pendingWho = msg.name || "";
+      break;
+    case "speaker_check":
+      if (!msg.on && voiceOnlyIn.checked) {
+        voiceOnlyIn.checked = false;
+        addLine("sys", t("voiceNeed"));
+      }
+      break;
     case "user_text":
       startReply(msg.text);
-      addLine("user", msg.text);
+      addLine("user", pendingWho ? `${pendingWho}: ${msg.text}` : msg.text);
+      pendingWho = "";
       break;
     case "bot_text":
       // เสียง Gemini: คำถอดเสียงมาพร้อมเสียงชิ้นล่าสุด ขึ้นข้อความตอนชิ้นนั้นเล่น
@@ -509,7 +602,8 @@ async function start(mode) {
   const length = Number($("length").value) || 2;
   const lang = langSel.value === "auto" ? null : langSel.value;
   const speed = GEMINI_VOICES.has(voiceSel.value) ? 1 : Number(speedIn.value);
-  ws.onopen = () => ws.send(JSON.stringify({ type: "auth", token, mode, voice: voiceSel.value, ear, length, lang, langA, langB, speed }));
+  const speakerCheck = IS_NOVA && voiceOnlyIn.checked; // เฉพาะคนที่จำเสียง
+  ws.onopen = () => ws.send(JSON.stringify({ type: "auth", token, mode, voice: voiceSel.value, ear, length, lang, langA, langB, speed, speakerCheck }));
   updateSpeed(); // ws มีแล้ว: ล็อกแถบความเร็วระหว่างคุย
   ws.onmessage = (e) => handle(JSON.parse(e.data));
   ws.onclose = () => stop();

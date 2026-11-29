@@ -15,9 +15,18 @@ services:
       - ./prompt:/prompt:ro
       - ./access:/access:ro # รหัสรายคน แก้ไฟล์แล้วมีผลทันที
       - ./feedback:/feedback # รายงาน "ตอบไม่ถูก" (โฟลเดอร์ต้องเป็นของ uid 1000)
-    networks: [edge, qdrant_default]
+      - ./voiceprints:/voiceprints # ลายเสียงคนที่จำไว้ของ NOVA บนเว็บ (โฟลเดอร์ต้องเป็นของ uid 1000)
+    networks: [edge, qdrant_default, voice]
+  # ลายเสียง (ยืนยันและแยกผู้พูดของ NOVA บนเว็บ) ใช้ได้เฉพาะภายใน ไม่เปิดพอร์ตออกนอกเครื่อง
+  voiceprint:
+    build: ./voiceprint
+    container_name: counsel-voiceprint
+    restart: unless-stopped
+    networks: [voice]
 networks:
   edge:
     external: true
   qdrant_default:
     external: true
+  voice:
+    internal: true

@@ -42,6 +42,7 @@ import { COUNSEL_RULES, NOVA_PROMPT, READERS, voiceCounselPrompt } from "./promp
 import { pronounceWords, sayWords, startPronounceSync, syncPronounceNow } from "./pronounce.mjs";
 import { createKeyPicker } from "./gemini-keys.mjs";
 import { MAX_FILE, READ_FILE_TOOL, READ_LINK_TOOL, createLinkReader, toContent } from "./links.mjs";
+import { createSpeakerGate, createVoiceprints } from "./voiceprints.mjs";
 
 // ใครเขียนคำตอบ:
 //   ถามธรรมะ (ทุกเสียง)          -> Haiku จากคลัง แล้วอ่านออกเสียง
@@ -428,6 +429,30 @@ async function handleFeedback(req, res) {
 const lab = createLab(config, { searchTeachings, readPrompt, paxa, eleven, toThaiQuery });
 // หน้า NOVA: อ่านลิงก์ (คลิป หน้าเว็บ PDF) และไฟล์ที่แนบด้วยปุ่ม + แล้ว Haiku ตอบ (links.mjs)
 const links = canCompose ? createLinkReader({ chat: createChat(config), ears: lab.ears }) : null;
+// ลายเสียงคนที่จำไว้ของ NOVA บนเว็บ: บริการ voiceprint (compose.yml, เครือข่ายภายใน "voice") + ไฟล์ /voiceprints
+const voiceprints = createVoiceprints({
+  url: process.env.VOICEPRINT_URL || "http://voiceprint:8000",
+  file: process.env.VOICEPRINTS_FILE || "/voiceprints/voiceprints.json",
+});
+
+// POST /api/voice/enroll (รหัสเจ้าของ) body { name, pcm: base64 pcm16 16 kHz ~12 วินาที } -> { seconds, saved, people }
+// GET /api/voice/people -> { people } | POST /api/voice/remove { name } -> { people }
+async function handleVoice(req, res, path) {
+  if (!config.ownerToken || bearer(req) !== config.ownerToken) return reply(res, 401, { error: "รหัสไม่ถูกต้อง" });
+  try {
+    if (path === "/api/voice/people") return reply(res, 200, { people: await voiceprints.names() });
+    const d = await readJson(req, 1_500_000);
+    if (path === "/api/voice/remove") return reply(res, 200, { people: await voiceprints.remove(d.name) });
+    const pcm = Buffer.from(String(d.pcm || ""), "base64");
+    if (pcm.length < 16000 * 2 || pcm.length > 30 * 16000 * 2) return reply(res, 400, { error: "เสียงสั้นหรือยาวเกิน" });
+    const result = await voiceprints.enroll(d.name, pcm);
+    console.log(`voice enroll: ${d.name} ${result.seconds}s ${result.saved ? "saved" : "too short"} | people: ${result.people.join(", ")}`);
+    return reply(res, 200, result);
+  } catch (e) {
+    console.error("voice failed:", e.message);
+    return reply(res, 502, { error: `จำเสียงไม่สำเร็จ: ${e.message}` });
+  }
+}
 async function handleLab(req, res, what) {
   const token = bearer(req);
   if (!config.ownerToken || token !== config.ownerToken) return reply(res, 401, { error: "รหัสไม่ถูกต้อง" });
@@ -486,6 +511,7 @@ const server = createServer(async (req, res) => {
     if (!config.ownerToken || bearer(req) !== config.ownerToken) return reply(res, 401, { error: "รหัสไม่ถูกต้อง" });
     return reply(res, 200, { words: await syncPronounceNow() });
   }
+  if (path.startsWith("/api/voice/")) return handleVoice(req, res, path);
   if (path === "/api/line/answer" && req.method === "POST") return handleLineAnswer(req, res);
   if (path === "/api/line/search" && req.method === "POST") return handleLineSearch(req, res);
   if (path === "/api/stt" && req.method === "POST") return handleStt(req, res);
@@ -530,6 +556,18 @@ wss.on("connection", (ws) => {
   let newUserTurn = () => {};
   let novaMode = false;
   let attached = null; // ไฟล์ที่แนบล่าสุดบนหน้า NOVA { name, mime, data(base64) } ให้ read_file อ่าน
+  // ยืนยันและแยกผู้พูด (หน้า NOVA ของเจ้าของ, voiceprints.mjs): เปิดเมื่อหน้าเว็บติ๊ก "เฉพาะคนที่จำ" และจำเสียงไว้แล้ว
+  let speakerOn = false;
+  const speakerGate = createSpeakerGate({
+    check: (pcm) => voiceprints.check(pcm),
+    send: (b64) => session?.sendAudio(b64),
+    onAccept: (name) => name && send({ type: "speaker", name }),
+    log: (line) => console.log(`nova ${line}`),
+  });
+  const setSpeakerCheck = async (on) => {
+    speakerOn = !!on && novaMode && (await voiceprints.names()).length > 0;
+    return speakerOn;
+  };
 
   const send = (obj) => {
     if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(obj));
@@ -570,7 +608,8 @@ wss.on("connection", (ws) => {
       if (pair) lang = null;
       interpreting = !!pair;
       novaMode = mode === "nova";
-      console.log(`เข้าใช้: ${person} โหมด ${mode}${pair ? ` ${pair.join("<->")}` : lang ? ` ภาษา ${lang}` : ""}`);
+      if (isOwner && msg.speakerCheck === true) await setSpeakerCheck(true);
+      console.log(`เข้าใช้: ${person} โหมด ${mode}${pair ? ` ${pair.join("<->")}` : lang ? ` ภาษา ${lang}` : ""}${speakerOn ? " เฉพาะคนที่จำเสียง" : ""}`);
       authed = true;
       if (mode === "dhamma" && !compose && !useFake) {
         authed = false;
@@ -727,10 +766,15 @@ wss.on("connection", (ws) => {
       return send({ type: "file_ok", name: attached.name });
     }
 
+    if (msg.type === "speaker_check") {
+      // ติ๊ก/เลิกติ๊ก "เฉพาะคนที่จำ" ระหว่างคุย มีผลประโยคถัดไป
+      return send({ type: "speaker_check", on: await setSpeakerCheck(msg.on === true) });
+    }
+
     if (!session) return send({ type: "error", message: "ยังไม่ได้เชื่อมต่อกับโมเดล" });
 
     if (msg.type === "audio" && typeof msg.data === "string") {
-      if (!elevenEar) return session.sendAudio(msg.data);
+      if (!elevenEar) return speakerOn ? speakerGate.feed(msg.data) : session.sendAudio(msg.data);
       if (utterBytes < MAX_UTTER_BYTES) {
         const chunk = Buffer.from(msg.data, "base64");
         utter.push(chunk);
@@ -739,12 +783,23 @@ wss.on("connection", (ws) => {
     } else if ((msg.type === "utterance_start" || msg.type === "utterance_end") && interpreting) {
       // แปลสด: หน้าเว็บบอกว่าเริ่มพูด/พูดจบ (เงียบ 0.5 วินาที) แปลทันทีไม่รอ VAD ของ Google
       session.activity(msg.type === "utterance_start");
+    } else if ((msg.type === "utterance_start" || msg.type === "utterance_end") && speakerOn && !elevenEar) {
+      // เฉพาะคนที่จำเสียง: ต้นประโยคเก็บไว้ตรวจลายเสียงก่อนส่งให้ Gemini
+      if (msg.type === "utterance_start") speakerGate.start();
+      else speakerGate.end();
     } else if (msg.type === "utterance_end" && elevenEar) {
       // จบประโยค: ถอดด้วย ElevenLabs แล้วส่งเป็นข้อความให้ Gemini (สั้นกว่าครึ่งวินาทีถือว่าเป็นเสียงรบกวน)
       const pcm = Buffer.concat(utter);
       utter = [];
       utterBytes = 0;
       if (pcm.length < 16_000) return;
+      if (speakerOn) {
+        // ยืนยันผู้พูดก่อนเสียค่าถอดเสียง (เหมือน NOVA บน PC)
+        const who = await voiceprints.check(pcm).catch(() => ({ ok: true, score: 0, name: "" }));
+        console.log(`nova voice ${who.score.toFixed(2)} (${who.name || "-"}) -> ${who.ok ? "accepted" : "unknown voice, ignored"}`);
+        if (!who.ok) return;
+        if (who.name) send({ type: "speaker", name: who.name });
+      }
       try {
         const { text } = await lab.ears.eleven(pcmToWav(pcm, 16000), null, lang);
         if (!text || !session) return;
