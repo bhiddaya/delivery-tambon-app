@@ -28,30 +28,11 @@ export const speedOf = (value) => {
 // ponytail: คิวเดียวทั้งเซิร์ฟเวอร์ เพราะแผนฟรีของ Paxa ทำได้ทีละงาน ถ้าอัปแผนแล้วค่อยขยายเป็นหลายงานพร้อมกัน
 let queue = Promise.resolve();
 
-// ช่องว่างระหว่างคำไทย = จบวลี: Paxa หยุดเองบางจุด (เจ้าของบอก "พูดไม่เว้นจังหวะ" 29 พ.ย. 2569)
-// ใส่แท็กหยุดของ paxa-tts-flash-v2 (ไม่อ่านคำว่า pause ออกมา) แทนช่องว่าง เฉพาะเมื่อวลีก่อนหน้ายาว >= 25 ตัวอักษร
-// รุ่นแรกใส่ทุกช่องว่าง (มีช่องว่างคร่อมแท็ก) หยุด 36 จุดใน 45 วินาที บางจุดหยุดซ้อน เจ้าของบอก "อ่านสะดุด"
-// แบบนี้วัดคำตอบเดียวกันได้ 20 จุด ไม่มีหยุดซ้อน (ไม่ใส่แท็ก 16 จุด) รายการคำสั้น (โลภะ โทสะ โมหะ) จึงไม่ถูกหั่น
-// เฉพาะช่องว่างที่คั่นตัวอักษรไทยสองข้าง (ไม่หยุดใน "ศีล 5" หรือระหว่างคำภาษาอังกฤษ)
+// จบประโยค = แท็กหยุดของ paxa-tts-flash-v2 (ไม่อ่านคำว่า pause ออกมา) Haiku ขึ้นบรรทัดใหม่ทุกประโยค (spokenRule)
+// ช่องว่างระหว่างวลีปล่อยให้ Paxa หยุดเองตามธรรมชาติ (29 พ.ย. 2569 เจ้าของบอก "พูดไม่เว้นจังหวะ" แล้วใส่แท็กทุกช่องว่าง
+// หยุด 36 จุดใน 45 วินาที "อ่านสะดุด" ลดเหลือหลังวลียาว 25 ตัวอักษร ก็ยังหยุดกลางประโยค "อ่านสะดุด ไม่เป็นธรรมชาติ")
 export const PAUSE = "[pause 300ms]";
-const PAUSE_AFTER = 25;
-const THAI_END = /[ก-๛]$/;
-const THAI_START = /^[ก-๛]/;
-export function withPauses(text) {
-  const parts = String(text).split(/(\s+)/);
-  let since = 0;
-  return parts
-    .map((p, i) => {
-      if (i % 2 === 0) {
-        since += p.length;
-        return p;
-      }
-      if (since < PAUSE_AFTER || !THAI_END.test(parts[i - 1]) || !THAI_START.test(parts[i + 1] || "")) return p;
-      since = 0;
-      return PAUSE;
-    })
-    .join("");
-}
+export const withPauses = (text) => String(text).replace(/[^\S\n]*\n\s*/g, PAUSE);
 
 export function createPaxa(apiKey, fetchFn = fetch) {
   return function synthesize(text, voice, speed = 1) {
@@ -141,7 +122,7 @@ export const keepSpaces = (text) =>
     String(text)
       .replace(/\[[^\]]*\]/g, " ")
       .replace(/[[\]]/g, " ")
-      .replace(/\s+/g, " ")
+      .replace(/[^\S\n]+/g, " ") // คงการขึ้นบรรทัด (จบประโยค) ไว้ให้ withPauses
       .trim(),
   );
 
@@ -183,9 +164,9 @@ export function sayable(input) {
   const text = sayWords(String(input).replace(/[*_#`]+/g, "")); // markdown (*puñña*, **หัวข้อ**) ไม่ให้เครื่องอ่านออกเสียง
   if (!isMostlyThai(text)) {
     // ภาษาอื่น: ตัดแค่เครื่องหมายคำพูด/วงเล็บ ตัวเลขให้เครื่องอ่านตามภาษานั้นเอง ("Chapter 9" ไม่กลายเป็น "เก้า")
-    return String(text).replace(/["“”‘’()«»]/g, " ").replace(/\s+/g, " ").trim();
+    return squash(String(text).replace(/["“”‘’()«»]/g, " "));
   }
-  return String(text)
+  return squash(String(text)
     .replace(/[๐-๙]/g, (d) => String(d.charCodeAt(0) - 0x0e50)) // เลขไทย -> เลขอารบิก แล้วอ่านเป็นคำ
     // อ้างอิงที่เขียนติดกัน "พระไตรปิฎกเล่ม9ข้อ127" -> "พระไตรปิฎก เล่ม 9 ข้อ 127" ไม่ให้อ่านเป็นพืด
     .replace(/([ก-๏])(เล่ม|ข้อ|หน้า|บรรทัด)(?=\s*\d)/g, "$1 $2")
@@ -195,9 +176,12 @@ export function sayable(input) {
     .replace(/(\d+)\s*-\s*(\d+)/g, (_, a, b) => `${thaiNumber(a)} ถึง ${thaiNumber(b)}`)
     .replace(/\d+/g, (n) => thaiNumber(n))
     .replace(/["“”‘’'()«»]/g, " ") // เครื่องหมายคำพูด วงเล็บ: เครื่องอ่านหยุดแปลก ๆ
-    .replace(/\s+ๆ/g, "ๆ") // "แท้ ๆ" -> "แท้ๆ" ไม่หยุดก่อนไม้ยมก
-    .replace(/\s+/g, " ")
-    .trim();
+    .replace(/[^\S\n]+ๆ/g, "ๆ")); // "แท้ ๆ" -> "แท้ๆ" ไม่หยุดก่อนไม้ยมก
+}
+
+// ช่องว่างหลายตัวเหลือตัวเดียว แต่คงการขึ้นบรรทัด (= จบประโยค ให้ Paxa หยุดและตัดช่วงตรงนั้น)
+function squash(t) {
+  return String(t).replace(/[^\S\n]+/g, " ").replace(/ *\n\s*/g, "\n").trim();
 }
 
 // คำถอดเสียงของ Gemini มาทีละคำ: ส่งเข้า Paxa เป็นช่วง ๆ ไม่ต้องรอจบทั้งเทิร์น
@@ -234,14 +218,20 @@ export function createChunker(onChunk, first = 40, next = 120) {
 // ตัดที่ช่องว่างหรือขึ้นบรรทัดเท่านั้น ต่อทุกช่วงกลับแล้วต้องได้ข้อความเดิมทุกตัวอักษร (ใช้แสดงบนจอคู่กับเสียง)
 // ช่วงยาวขึ้นทีละเท่าตัว (60, 120, 240, 400...) จนถึง next: ช่วงถัดไปสร้างเสียงเสร็จก่อนช่วงก่อนหน้าพูดจบ
 // (29 พ.ย. 2569 ช่วงแรก 4.7 วินาที ช่วงสอง 400 ตัวอักษรรอสร้างเสียง 10 วินาที เงียบกลางคำตอบ ~5 วินาที)
+// ตัดตรงจบประโยคก่อน (ขึ้นบรรทัด หรือ . ! ? 。 ！ ？) เมื่อยาวถึง 70% ของเป้า ไม่เจอจนยาว 130% จึงตัดที่ช่องว่าง
+// (29 พ.ย. 2569 ตัดกลางประโยค น้ำเสียงเริ่มใหม่กลางประโยค เจ้าของบอก "อ่านสะดุด ไม่เป็นธรรมชาติ") ภาษาจีน/ญี่ปุ่นไม่มีช่องว่าง ตัดที่ 。！？ ได้
+const SENTENCE_END = /(\n|[.!?。！？])\s*$/;
 export function splitForSpeech(text, first = 40, next = 100) {
   const parts = [];
   let cur = "";
-  const pieces = String(text).split(/(?<=\s)/);
+  const pieces = String(text).split(/(?<=[\s。！？])/);
   for (const [i, piece] of pieces.entries()) {
     cur += piece;
+    const goal = Math.min(next, first * 2 ** parts.length);
+    const len = cur.trim().length;
+    const ready = (SENTENCE_END.test(cur) && len >= goal * 0.7) || len >= goal * 1.3;
     // ไม่ตัดก่อนตัวเลข ("สัทธรรม | ๗" ฟังขาดกลางคำ)
-    if (cur.trim().length >= Math.min(next, first * 2 ** parts.length) && !/^[0-9๐-๙]/.test(pieces[i + 1] || "")) {
+    if (ready && !/^[0-9๐-๙]/.test(pieces[i + 1] || "")) {
       parts.push(cur);
       cur = "";
     }

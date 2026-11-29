@@ -33,11 +33,14 @@ const LANGUAGE_RULE =
 const TEACHER_NAME_RULE = "ถ้าต้องเอ่ยถึงผู้สอน ให้เรียกว่า พ่อครูสมณะโพธิรักษ์ หรือ พ่อครู ห้ามใช้คำว่า อาจารย์ หรือ พ่อครูบวรไทย";
 // ต้นฉบับบางส่วนมาจากการสแกน มีคำไทยทั่วไปที่ขาดวรรณยุกต์ (เจ้าของเจอ "หดหู" 28 พ.ย. 2569) คำที่รู้แล้วแก้ใน pronounce.mjs
 // ห้ามแก้ศัพท์บาลีและคำเฉพาะของพ่อครู (อาริยะ ไม่ใช่ อริยะ)
+// เสียง Paxa หยุดและตัดช่วงตรงจบประโยค (withPauses, splitForSpeech ใน paxa.mjs) จึงต้องรู้ว่าประโยคจบตรงไหน
+// ภาษาไทยไม่มีจุด: ให้ Haiku ขึ้นบรรทัดใหม่ (29 พ.ย. 2569 เจ้าของบอก "อ่านสะดุด ไม่เป็นธรรมชาติ" เพราะหยุด/ตัดกลางประโยค)
+const LINE_RULE = "ขึ้นบรรทัดใหม่ทุกครั้งที่จบประโยค";
 const SPELLING_RULE = "ต้นฉบับบางส่วนมาจากการสแกน คำไทยทั่วไปที่ขาดหรือเกินวรรณยุกต์หรือสระชัดเจนให้สะกดให้ถูก แต่ห้ามแก้ศัพท์บาลีและคำเฉพาะของพ่อครู เช่น อาริยะ โลกุตระ ถีนมิทธะ";
 
 export function spokenRule(mode, level = 2, speaker = null) {
   const voiceRule = SPEAKER_RULE[speaker] ? ` ${SPEAKER_RULE[speaker]}` : "";
-  return spokenRuleBase(mode, level).replace(/\)$/, `${voiceRule} ${TEACHER_NAME_RULE} ${SPELLING_RULE} ${LANGUAGE_RULE})`);
+  return spokenRuleBase(mode, level).replace(/\)$/, `${voiceRule} ${TEACHER_NAME_RULE} ${SPELLING_RULE} ${LINE_RULE} ${LANGUAGE_RULE})`);
 }
 
 function spokenRuleBase(mode, level) {
