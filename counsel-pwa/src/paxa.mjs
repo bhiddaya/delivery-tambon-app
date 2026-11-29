@@ -28,6 +28,12 @@ export const speedOf = (value) => {
 // ponytail: คิวเดียวทั้งเซิร์ฟเวอร์ เพราะแผนฟรีของ Paxa ทำได้ทีละงาน ถ้าอัปแผนแล้วค่อยขยายเป็นหลายงานพร้อมกัน
 let queue = Promise.resolve();
 
+// ช่องว่างระหว่างคำไทย = จบวลี/ประโยค: Paxa ไม่หยุดเองตรงนั้น (เจ้าของบอก "พูดไม่เว้นจังหวะ" 29 พ.ย. 2569)
+// ใส่แท็กหยุดของ paxa-tts-flash-v2 วัดแล้วเว้น 0.26-0.32 วินาทีครบทุกจุด และไม่อ่านคำว่า pause ออกมา
+// เฉพาะช่องว่างที่คั่นตัวอักษรไทยสองข้าง (ไม่หยุดใน "ศีล 5" หรือระหว่างคำภาษาอังกฤษ)
+export const PAUSE = "[pause 300ms]";
+export const withPauses = (text) => String(text).replace(/(?<=[ก-๛])\s+(?=[ก-๛])/g, ` ${PAUSE} `);
+
 export function createPaxa(apiKey, fetchFn = fetch) {
   return function synthesize(text, voice, speed = 1) {
     const job = queue.then(async () => {
@@ -35,7 +41,7 @@ export function createPaxa(apiKey, fetchFn = fetch) {
         method: "POST",
         headers: { "content-type": "application/json", "x-api-key": apiKey },
         body: JSON.stringify({
-          text, voice, model: "paxa-tts-flash-v2", format: "pcm", sample_rate: 24000,
+          text: withPauses(text), voice, model: "paxa-tts-flash-v2", format: "pcm", sample_rate: 24000,
           ...(speed !== 1 ? { speed: Number(speed.toFixed(2)) } : {}),
         }),
         signal: AbortSignal.timeout(30000),
@@ -207,6 +213,8 @@ export function createChunker(onChunk, first = 40, next = 120) {
 
 // แบ่งคำตอบที่ได้มาทั้งก้อนเป็นช่วงสำหรับอ่าน: ช่วงแรกสั้นให้เริ่มพูดเร็ว ช่วงต่อไปยาวขึ้น
 // ตัดที่ช่องว่างหรือขึ้นบรรทัดเท่านั้น ต่อทุกช่วงกลับแล้วต้องได้ข้อความเดิมทุกตัวอักษร (ใช้แสดงบนจอคู่กับเสียง)
+// ช่วงยาวขึ้นทีละเท่าตัว (60, 120, 240, 400...) จนถึง next: ช่วงถัดไปสร้างเสียงเสร็จก่อนช่วงก่อนหน้าพูดจบ
+// (29 พ.ย. 2569 ช่วงแรก 4.7 วินาที ช่วงสอง 400 ตัวอักษรรอสร้างเสียง 10 วินาที เงียบกลางคำตอบ ~5 วินาที)
 export function splitForSpeech(text, first = 40, next = 100) {
   const parts = [];
   let cur = "";
@@ -214,7 +222,7 @@ export function splitForSpeech(text, first = 40, next = 100) {
   for (const [i, piece] of pieces.entries()) {
     cur += piece;
     // ไม่ตัดก่อนตัวเลข ("สัทธรรม | ๗" ฟังขาดกลางคำ)
-    if (cur.trim().length >= (parts.length ? next : first) && !/^[0-9๐-๙]/.test(pieces[i + 1] || "")) {
+    if (cur.trim().length >= Math.min(next, first * 2 ** parts.length) && !/^[0-9๐-๙]/.test(pieces[i + 1] || "")) {
       parts.push(cur);
       cur = "";
     }

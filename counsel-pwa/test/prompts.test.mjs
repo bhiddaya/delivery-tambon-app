@@ -44,3 +44,11 @@ test("แบ่งคำตอบเป็นช่วงอ่าน ต่อ�
   assert.ok(parts.length >= 3);
   assert.ok(parts[0].trim().length >= 20 && parts[0].trim().length < 40);
 });
+
+test("ช่วงอ่านยาวขึ้นทีละเท่าตัวจนถึงเพดาน และ Paxa เว้นจังหวะเฉพาะช่องว่างระหว่างคำไทย", async () => {
+  const words = Array.from({ length: 120 }, (_, i) => `คำที่${i}`).join(" ");
+  const lens = splitForSpeech(words, 60, 400).map((p) => p.trim().length);
+  assert.ok(lens[0] >= 60 && lens[0] < 120 && lens[1] >= 120 && lens[1] < 240 && lens[2] >= 240 && lens[3] >= 400, lens.join(","));
+  const { withPauses } = await import("../src/paxa.mjs");
+  assert.equal(withPauses("ศีล 5 ข้อ คือ ฐาน of life"), "ศีล 5 ข้อ [pause 300ms] คือ [pause 300ms] ฐาน of life");
+});
