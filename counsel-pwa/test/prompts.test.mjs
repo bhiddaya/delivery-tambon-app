@@ -50,5 +50,10 @@ test("ช่วงอ่านยาวขึ้นทีละเท่าต�
   const lens = splitForSpeech(words, 60, 400).map((p) => p.trim().length);
   assert.ok(lens[0] >= 60 && lens[0] < 120 && lens[1] >= 120 && lens[1] < 240 && lens[2] >= 240 && lens[3] >= 400, lens.join(","));
   const { withPauses } = await import("../src/paxa.mjs");
-  assert.equal(withPauses("ศีล 5 ข้อ คือ ฐาน of life"), "ศีล 5 ข้อ [pause 300ms] คือ [pause 300ms] ฐาน of life");
+  // หยุดเฉพาะหลังวลียาว >= 25 ตัวอักษร แทนช่องว่างด้วยแท็ก (ไม่มีช่องว่างคร่อม = ไม่หยุดซ้อน)
+  assert.equal(withPauses("ศีล 5 ข้อ คือ ฐาน of life"), "ศีล 5 ข้อ คือ ฐาน of life");
+  assert.equal(
+    withPauses("ผู้ที่ดับกิเลสจนรู้แจ้งเห็นจริงด้วยปัญญา ไปตามลำดับ โลภะ โทสะ โมหะ จึงเรียกว่าบรรลุ"),
+    "ผู้ที่ดับกิเลสจนรู้แจ้งเห็นจริงด้วยปัญญา[pause 300ms]ไปตามลำดับ โลภะ โทสะ โมหะ จึงเรียกว่าบรรลุ", // วลีหลังสั้นกว่า 25 ตัวอักษร ไม่หยุด
+  );
 });

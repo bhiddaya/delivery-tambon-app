@@ -28,11 +28,30 @@ export const speedOf = (value) => {
 // ponytail: คิวเดียวทั้งเซิร์ฟเวอร์ เพราะแผนฟรีของ Paxa ทำได้ทีละงาน ถ้าอัปแผนแล้วค่อยขยายเป็นหลายงานพร้อมกัน
 let queue = Promise.resolve();
 
-// ช่องว่างระหว่างคำไทย = จบวลี/ประโยค: Paxa ไม่หยุดเองตรงนั้น (เจ้าของบอก "พูดไม่เว้นจังหวะ" 29 พ.ย. 2569)
-// ใส่แท็กหยุดของ paxa-tts-flash-v2 วัดแล้วเว้น 0.26-0.32 วินาทีครบทุกจุด และไม่อ่านคำว่า pause ออกมา
+// ช่องว่างระหว่างคำไทย = จบวลี: Paxa หยุดเองบางจุด (เจ้าของบอก "พูดไม่เว้นจังหวะ" 29 พ.ย. 2569)
+// ใส่แท็กหยุดของ paxa-tts-flash-v2 (ไม่อ่านคำว่า pause ออกมา) แทนช่องว่าง เฉพาะเมื่อวลีก่อนหน้ายาว >= 25 ตัวอักษร
+// รุ่นแรกใส่ทุกช่องว่าง (มีช่องว่างคร่อมแท็ก) หยุด 36 จุดใน 45 วินาที บางจุดหยุดซ้อน เจ้าของบอก "อ่านสะดุด"
+// แบบนี้วัดคำตอบเดียวกันได้ 20 จุด ไม่มีหยุดซ้อน (ไม่ใส่แท็ก 16 จุด) รายการคำสั้น (โลภะ โทสะ โมหะ) จึงไม่ถูกหั่น
 // เฉพาะช่องว่างที่คั่นตัวอักษรไทยสองข้าง (ไม่หยุดใน "ศีล 5" หรือระหว่างคำภาษาอังกฤษ)
 export const PAUSE = "[pause 300ms]";
-export const withPauses = (text) => String(text).replace(/(?<=[ก-๛])\s+(?=[ก-๛])/g, ` ${PAUSE} `);
+const PAUSE_AFTER = 25;
+const THAI_END = /[ก-๛]$/;
+const THAI_START = /^[ก-๛]/;
+export function withPauses(text) {
+  const parts = String(text).split(/(\s+)/);
+  let since = 0;
+  return parts
+    .map((p, i) => {
+      if (i % 2 === 0) {
+        since += p.length;
+        return p;
+      }
+      if (since < PAUSE_AFTER || !THAI_END.test(parts[i - 1]) || !THAI_START.test(parts[i + 1] || "")) return p;
+      since = 0;
+      return PAUSE;
+    })
+    .join("");
+}
 
 export function createPaxa(apiKey, fetchFn = fetch) {
   return function synthesize(text, voice, speed = 1) {
