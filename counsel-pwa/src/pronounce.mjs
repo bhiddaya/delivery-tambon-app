@@ -43,12 +43,18 @@ function wordEdges(text) {
   return edges;
 }
 
+// คำยาวตั้งแต่ LONG_WORD ตัวอักษรแทนได้เลยไม่ต้องตรงขอบคำ: ตัวตัดคำไม่รู้จักศัพท์บาลียาว ๆ แล้วตัดผิดที่
+// (30 พ.ย. 2569 "หลักปฏิจจสมุปบาทอธิบาย" ถูกตัดเป็น ปฏิ|จจ|สมุ|ปบา|ทอ|ธิ|บาย จึงไม่ถูกแทน) คำยาวแบบนี้ไม่บังเอิญซ่อนในคำอื่น
+// คำสั้น (กรรม ธรรม ฌาน) ยังต้องตรงขอบคำ ไม่ให้ "กรรมการ" กลายเป็น "กำการ"
+const LONG_WORD = 6;
+
 // ข้อความสำหรับเครื่องสังเคราะห์เสียง: ใช้คำอ่านติดกันไม่มีขีด ("อะนิยะตะโพธิสัตว์")
 export const sayWords = (text) => {
   const t = String(text);
   if (!pattern) return t;
   let edges = null;
   return t.replace(pattern, (w, at) => {
+    if (w.length >= LONG_WORD) return words[w].replace(/-/g, "");
     edges ??= wordEdges(t);
     return edges.has(at) && edges.has(at + w.length) ? words[w].replace(/-/g, "") : w;
   });
