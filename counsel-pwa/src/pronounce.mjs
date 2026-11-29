@@ -55,16 +55,24 @@ export const sayWords = (text) => {
 };
 
 // ดึงตารางคำอ่านจาก n8n ตอนเริ่มและทุกชั่วโมง ดึงไม่ได้ใช้ชุดเดิมต่อ (เสียงไม่หยุด) -> promise ของรอบแรก
+// syncPronounceNow(): ดึงทันทีหลังเพิ่มคำในตาราง (POST /api/pronounce/reload) ไม่ต้องรีสตาร์ตเซิร์ฟเวอร์
+// (29 พ.ย. 2569 รีสตาร์ตเพื่อโหลดคำใหม่ระหว่างเจ้าของใช้ NOVA: ถามแล้วเงียบ เพราะค้นคำสอนและเสียงล้มพร้อมกัน)
+let loadNow = async () => Object.keys(words).length;
+export const syncPronounceNow = () => loadNow();
 export function startPronounceSync(url, fetchFn = fetch, everyMs = 3_600_000) {
   const load = async () => {
     try {
       const res = await fetchFn(url, { signal: AbortSignal.timeout(10_000) });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      console.log(`pronounce: ${setPronounce((await res.json()).words)} คำ`);
+      const count = setPronounce((await res.json()).words);
+      console.log(`pronounce: ${count} คำ`);
+      return count;
     } catch (e) {
       console.error("pronounce sync failed:", e.message);
+      return Object.keys(words).length;
     }
   };
+  loadNow = load;
   setInterval(load, everyMs).unref();
   return load();
 }

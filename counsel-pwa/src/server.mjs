@@ -39,7 +39,7 @@ import {
   tidyThai,
 } from "./paxa.mjs";
 import { COUNSEL_RULES, NOVA_PROMPT, READERS, voiceCounselPrompt } from "./prompts.mjs";
-import { pronounceWords, sayWords, startPronounceSync } from "./pronounce.mjs";
+import { pronounceWords, sayWords, startPronounceSync, syncPronounceNow } from "./pronounce.mjs";
 import { createKeyPicker } from "./gemini-keys.mjs";
 import { MAX_FILE, READ_FILE_TOOL, READ_LINK_TOOL, createLinkReader, toContent } from "./links.mjs";
 
@@ -481,6 +481,11 @@ const server = createServer(async (req, res) => {
   if (path === "/api/feedback" && req.method === "POST") return handleFeedback(req, res);
   if (path === "/api/tts" && req.method === "POST") return handleTts(req, res);
   if (path === "/api/read" && req.method === "POST") return handleRead(req, res);
+  // โหลดตารางคำอ่านใหม่ทันที (รหัสเจ้าของ) แทนการรีสตาร์ตเซิร์ฟเวอร์ที่ตัดเสียงและการค้นของ NOVA ที่กำลังใช้อยู่
+  if (path === "/api/pronounce/reload" && req.method === "POST") {
+    if (!config.ownerToken || bearer(req) !== config.ownerToken) return reply(res, 401, { error: "รหัสไม่ถูกต้อง" });
+    return reply(res, 200, { words: await syncPronounceNow() });
+  }
   if (path === "/api/line/answer" && req.method === "POST") return handleLineAnswer(req, res);
   if (path === "/api/line/search" && req.method === "POST") return handleLineSearch(req, res);
   if (path === "/api/stt" && req.method === "POST") return handleStt(req, res);
