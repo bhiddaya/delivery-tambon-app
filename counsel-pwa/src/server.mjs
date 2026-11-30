@@ -37,6 +37,7 @@ import {
   pcmChunks,
   splitForSpeech,
   tidyThai,
+  wavPcm,
 } from "./paxa.mjs";
 import { COUNSEL_RULES, NOVA_PROMPT, READERS, voiceCounselPrompt } from "./prompts.mjs";
 import { pronounceWords, sayWords, startPronounceSync, syncPronounceNow } from "./pronounce.mjs";
@@ -100,9 +101,7 @@ async function geminiTts(text, voiceName) {
     const part = (await res.json()).candidates?.[0]?.content?.parts?.find((p) => p.inlineData)?.inlineData;
     if (!part?.data) throw new Error("Gemini TTS ไม่มีเสียง");
     const buf = Buffer.from(part.data, "base64");
-    // wav (รุ่น 3.8) -> ตัดหัวไฟล์เหลือ pcm 24 kHz ตรงกับเสียงอื่น | รุ่นเก่าส่ง pcm มาเลย
-    const data = buf.subarray(0, 4).toString() === "RIFF" ? buf.indexOf("data", 12) : -1;
-    return data >= 0 ? buf.subarray(data + 8) : buf;
+    return wavPcm(buf);
   };
   const key = ttsKeys.current();
   try {

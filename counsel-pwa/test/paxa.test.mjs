@@ -126,3 +126,14 @@ test("คำสะกดผิดจากต้นฉบับ: หดหู ->
   const [s] = pickSources([{ points: [{ id: 1, payload: { type: "book", book: "ก", text: "จิตหดหู", cite: "ค่ํา" } }] }], [1, 0, 0]);
   assert.deepEqual([s.text, s.cite], ["จิตหดหู่", "ค่ำ"]);
 });
+
+test("เสียง wav ของ Gemini TTS: เอาเฉพาะก้อน data ไม่เอาก้อน C2PA ท้ายไฟล์ (เสียงช็อต)", async () => {
+  const { wavPcm } = await import("../src/paxa.mjs");
+  const chunk = (id, body) => Buffer.concat([Buffer.from(id, "latin1"), Buffer.from(new Uint32Array([body.length]).buffer), body]);
+  const pcm = Buffer.from([1, 0, 2, 0, 3, 0]);
+  const fmt = chunk("fmt ", Buffer.alloc(16));
+  const body = Buffer.concat([Buffer.from("WAVE"), fmt, chunk("data", pcm), chunk("C2PA", Buffer.alloc(9, 0x7f))]);
+  const wav = Buffer.concat([Buffer.from("RIFF"), Buffer.from(new Uint32Array([body.length]).buffer), body]);
+  assert.deepEqual([...wavPcm(wav)], [...pcm]);
+  assert.deepEqual([...wavPcm(pcm)], [...pcm]); // pcm ล้วน (รุ่นเก่า) คืนตามเดิม
+});

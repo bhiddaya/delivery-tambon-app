@@ -249,3 +249,18 @@ export function pcmChunks(buf, size = 48000) {
   for (let i = 0; i < buf.length; i += size) out.push(buf.subarray(i, i + size).toString("base64"));
   return out;
 }
+
+// wav (รุ่น 3.8) -> เฉพาะเสียงในก้อน "data" (pcm 24 kHz ตรงกับเสียงอื่น) | รุ่นเก่าส่ง pcm มาเลย
+// ต้องตัดตามขนาดก้อน: ท้ายไฟล์มีก้อน "C2PA" (ป้ายที่มาของ AI ~7.6 KB) ถ้าเล่นไปด้วยเป็นเสียงช็อตท้ายทุกช่วง (30 พ.ย. 2569)
+export function wavPcm(buf) {
+  if (buf.subarray(0, 4).toString() !== "RIFF") return buf;
+  for (let o = 12; o + 8 <= buf.length; ) {
+    const size = buf.readUInt32LE(o + 4);
+    if (buf.subarray(o, o + 4).toString("latin1") === "data") {
+      const end = Math.min(buf.length, o + 8 + size);
+      return buf.subarray(o + 8, end - ((end - o - 8) & 1)); // เลขคู่: ไม่ให้ไบต์เหลื่อมจนเสียงช่วงถัดไปเพี้ยน
+    }
+    o += 8 + size + (size & 1);
+  }
+  return Buffer.alloc(0);
+}
