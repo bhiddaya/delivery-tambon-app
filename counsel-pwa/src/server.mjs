@@ -77,9 +77,56 @@ if (config.pronounceUrl) startPronounceSync(config.pronounceUrl);
 const eleven = config.elevenApiKey ? createEleven(config.elevenApiKey) : null;
 // เสียงพูดแทน Gemini: "el:<voice_id>" = ElevenLabs, ชื่อใน PAXA_VOICES = Paxa
 const isElevenVoice = (v) => !!eleven && typeof v === "string" && v.startsWith(ELEVEN_PREFIX) && v.length > ELEVEN_PREFIX.length;
+// "gemini:<ชื่อเสียง>" = Gemini TTS (ไม่ใช่ Gemini Live) อ่านคำตอบของ Haiku ครบทุกคำด้วยเสียง Gemini เดิม
+// (30 พ.ย. 2569 Gemini Live อ่านคำตอบยาวแล้วหยุดกลางคันแบบสุ่ม: ข้อความเดียวกันรอบหนึ่งครบ 57 วินาที อีกรอบหยุดที่ 22)
+// วัดแล้ว 160 ตัวอักษร = เสียง 13.8 วินาที สร้าง 4.6 วินาที คีย์ฟรีก่อน หมดโควตาใช้คีย์เสียเงิน (gemini-keys.mjs)
+const GEMINI_TTS_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash-tts:generateContent";
+// คีย์ของ Gemini TTS แยกจากของ Gemini Live: คีย์ฟรีของ TTS ชนโควตารายนาทีง่าย (คำตอบยาวหลายช่วง)
+// ชนแล้วสลับเฉพาะ TTS ไปคีย์เสียเงิน ไม่ลากการคุยสดไปคีย์เสียเงินด้วย
+const ttsKeys = createKeyPicker(config.geminiApiKey, config.geminiApiKeyPaid);
+const isGeminiTtsVoice = (v) => typeof v === "string" && /^gemini:[A-Z][a-z]+$/.test(v);
+async function geminiTts(text, voiceName) {
+  const once = async (key) => {
+    const res = await fetch(GEMINI_TTS_URL, {
+      method: "POST",
+      headers: { "x-goog-api-key": key, "content-type": "application/json" },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text }] }],
+        generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName } } } },
+      }),
+      signal: AbortSignal.timeout(60000),
+    });
+    if (!res.ok) throw new Error(`Gemini TTS HTTP ${res.status}: ${(await res.text()).slice(0, 160)}`);
+    const part = (await res.json()).candidates?.[0]?.content?.parts?.find((p) => p.inlineData)?.inlineData;
+    if (!part?.data) throw new Error("Gemini TTS ไม่มีเสียง");
+    const buf = Buffer.from(part.data, "base64");
+    // wav (รุ่น 3.8) -> ตัดหัวไฟล์เหลือ pcm 24 kHz ตรงกับเสียงอื่น | รุ่นเก่าส่ง pcm มาเลย
+    const data = buf.subarray(0, 4).toString() === "RIFF" ? buf.indexOf("data", 12) : -1;
+    return data >= 0 ? buf.subarray(data + 8) : buf;
+  };
+  const key = ttsKeys.current();
+  try {
+    return await once(key);
+  } catch (e) {
+    ttsKeys.noteError(e.message); // โควตาฟรีหมด: สลับไปคีย์เสียเงิน
+    if (ttsKeys.current() !== key) return once(ttsKeys.current());
+    throw e;
+  }
+}
+// Gemini TTS ทีละงาน (แบบคิว Paxa): ช่วงของคำตอบเสร็จตามลำดับ และไม่ยิงพร้อมกันจนชนโควตารายนาทีของคีย์ฟรี
+let geminiTtsTail = Promise.resolve();
+const geminiTtsQueued = (text, voiceName) => {
+  const job = geminiTtsTail.then(() => geminiTts(text, voiceName));
+  geminiTtsTail = job.catch(() => {});
+  return job;
+};
 // speed: ความเร็วพูด 0.7-1.2 (แถบเลื่อนบนเว็บและ NOVA บน PC) ใช้ได้กับ Paxa และ ElevenLabs เท่านั้น
 const synth = (text, voice, speed = 1) =>
-  isElevenVoice(voice) ? eleven(text, voice.slice(ELEVEN_PREFIX.length), speed) : paxa(text, voice, speed);
+  isGeminiTtsVoice(voice)
+    ? geminiTtsQueued(text, voice.slice("gemini:".length))
+    : isElevenVoice(voice)
+      ? eleven(text, voice.slice(ELEVEN_PREFIX.length), speed)
+      : paxa(text, voice, speed);
 
 // รายชื่อเสียง ElevenLabs ในบัญชี (โหลดครั้งแรกที่มีคนขอ แล้วจำไว้ 1 ชั่วโมง)
 let elevenVoiceCache = { at: 0, voices: {} };
@@ -356,7 +403,7 @@ async function handleTts(req, res) {
     speed = speedOf(d.speed ?? 1);
     // raw = ข้อความที่ Haiku เขียน (เก็บช่องว่าง) ไม่ใช่ raw = คำถอดเสียงของ Gemini (ลบช่องว่างกลางคำ)
     text = d.raw ? keepSpaces(String(d.text || "").slice(0, 2000)) : tidyThai(String(d.text || "").slice(0, 800));
-    voice = (paxa && PAXA_VOICES[d.voice]) || isElevenVoice(d.voice) ? d.voice : null;
+    voice = (paxa && PAXA_VOICES[d.voice]) || isElevenVoice(d.voice) || isGeminiTtsVoice(d.voice) ? d.voice : null;
   } catch {
     return reply(res, 400, { error: "รูปแบบข้อมูลไม่ถูกต้อง" });
   }
@@ -626,6 +673,9 @@ wss.on("connection", (ws) => {
         keepAlive = setInterval(() => session?.sendAudio(SILENCE_100MS), 10_000);
       }
       const voice = [...VOICES.female, ...VOICES.male].includes(msg.voice) ? msg.voice : config.voice;
+      // ตัวอ่านคำตอบของ Haiku: เสียง Paxa/ElevenLabs หรือเสียง Gemini เดียวกันผ่าน Gemini TTS ทีละช่วง
+      // (30 พ.ย. 2569 Gemini Live อ่านคำตอบยาวแล้วหยุดกลางประโยคแบบสุ่ม) เสียงอื่นของ Gemini ยังมาจาก Gemini Live
+      const ttsVoice = paxaVoice || (pair ? null : `gemini:${voice}`);
       const speed = speedOf(msg.speed ?? 1); // ความเร็วพูดของเสียง Paxa/ElevenLabs (เสียง Gemini ปรับไม่ได้)
       let toolSpoke = false; // คำตอบของ Haiku เข้า Paxa ไปแล้ว ทิ้งคำถอดเสียงที่ Gemini อ่านตามในเทิร์นนี้
       let generation = 0; // ผู้ใช้พูดแทรก = เลิกส่งเสียงที่ยังค้างคิว
@@ -635,7 +685,7 @@ wss.on("connection", (ws) => {
         if (!clean) return;
         const mine = generation;
         try {
-          const pcm = await synth(clean, paxaVoice, speed);
+          const pcm = await synth(clean, ttsVoice, speed);
           if (mine !== generation) return;
           send({ type: "speech", text, chunks: pcmChunks(pcm) });
         } catch (e) {
@@ -649,7 +699,7 @@ wss.on("connection", (ws) => {
       // ช่วงน้อย = น้ำเสียงเริ่มใหม่กลางประโยคน้อยลง
       const speakAll = (text) => splitForSpeech(text, 60, 400).forEach((part) => speakPaxa(part, true));
       const chunker = createChunker(speakPaxa);
-      const onAnswer = paxaVoice ? (text) => { toolSpoke = true; chunker.reset(); speakAll(text); } : null;
+      const onAnswer = ttsVoice ? (text) => { toolSpoke = true; chunker.reset(); speakAll(text); } : null;
       const haiku = !!compose && (mode === "dhamma" || (mode === "counsel" && !!paxaVoice));
       // ความยาวคำตอบ 1-5 ที่ผู้ใช้เลือกบนหน้าเว็บ (2 = เท่าเดิม): Haiku เขียนตามระดับ
       // ส่วนคำตอบที่ Gemini เขียนเอง (หน้า NOVA, ปรึกษา+เสียง Gemini) ใส่กติกาความยาวต่อท้าย prompt
@@ -690,7 +740,7 @@ wss.on("connection", (ws) => {
             ]
           : [];
       const callbacks = {
-        onAudio: (data) => paxaVoice || send({ type: "audio", data }),
+        onAudio: (data) => paxaVoice || toolSpoke || send({ type: "audio", data }),
         onUserText: (text) => {
           toolSpoke = false; // ผู้ใช้เริ่มเทิร์นใหม่ (เทิร์นก่อนอาจถูกแทรกจนไม่มี turnComplete)
           handleUserText(text);
@@ -700,11 +750,11 @@ wss.on("connection", (ws) => {
           toolSpoke = false;
         },
         onBotText: (text) => {
-          if (!paxaVoice) return send({ type: "bot_text", text });
+          if (!paxaVoice) return toolSpoke || send({ type: "bot_text", text }); // คำตอบ Haiku มากับ "speech" แล้ว
           if (!toolSpoke) chunker.push(text); // ข้อความไปกับเสียง Paxa ใน "speech"
         },
         onTurnComplete: () => {
-          if (!paxaVoice) return;
+          if (!paxaVoice) return void (toolSpoke = false);
           if (toolSpoke) chunker.reset();
           else chunker.end();
           toolSpoke = false;
