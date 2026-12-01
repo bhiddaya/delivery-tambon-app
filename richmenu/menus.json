@@ -1,0 +1,255 @@
+{
+  "thai-main-v16": {
+    "size": {
+      "width": 1200,
+      "height": 810
+    },
+    "selected": false,
+    "name": "thai-main-v16",
+    "chatBarText": "เมนู · กดพูด",
+    "areas": [
+      {
+        "bounds": {
+          "x": 0,
+          "y": 0,
+          "width": 400,
+          "height": 270
+        },
+        "action": {
+          "type": "message",
+          "text": "สั่งอาหาร/ของแห้ง"
+        }
+      },
+      {
+        "bounds": {
+          "x": 400,
+          "y": 0,
+          "width": 400,
+          "height": 270
+        },
+        "action": {
+          "type": "message",
+          "text": "เรียกรถ/ส่งคน"
+        }
+      },
+      {
+        "bounds": {
+          "x": 800,
+          "y": 0,
+          "width": 400,
+          "height": 270
+        },
+        "action": {
+          "type": "message",
+          "text": "ค้นหาสถานที่"
+        }
+      },
+      {
+        "bounds": {
+          "x": 0,
+          "y": 270,
+          "width": 400,
+          "height": 270
+        },
+        "action": {
+          "type": "postback",
+          "data": "search=ask",
+          "displayText": "ค้นหาทั่วไทย"
+        }
+      },
+      {
+        "bounds": {
+          "x": 400,
+          "y": 270,
+          "width": 400,
+          "height": 270
+        },
+        "action": {
+          "type": "uri",
+          "uri": "https://counsel.srv2091778.hstgr.cloud/?mode=search&voice=1&openExternalBrowser=1"
+        }
+      },
+      {
+        "bounds": {
+          "x": 800,
+          "y": 270,
+          "width": 400,
+          "height": 270
+        },
+        "action": {
+          "type": "message",
+          "text": "แปล"
+        }
+      },
+      {
+        "bounds": {
+          "x": 0,
+          "y": 540,
+          "width": 400,
+          "height": 270
+        },
+        "action": {
+          "type": "message",
+          "text": "จองตั๋วเดินทาง"
+        }
+      },
+      {
+        "bounds": {
+          "x": 400,
+          "y": 540,
+          "width": 400,
+          "height": 270
+        },
+        "action": {
+          "type": "message",
+          "text": "แจ้งเรื่อง"
+        }
+      },
+      {
+        "bounds": {
+          "x": 800,
+          "y": 540,
+          "width": 400,
+          "height": 270
+        },
+        "action": {
+          "type": "postback",
+          "data": "menu=all",
+          "displayText": "บริการทั้งหมด"
+        }
+      }
+    ]
+  },
+  "world-v1": {
+    "size": {
+      "width": 1200,
+      "height": 810
+    },
+    "selected": false,
+    "name": "world-v1",
+    "chatBarText": "Menu · 菜单",
+    "areas": [
+      {
+        "bounds": {
+          "x": 0,
+          "y": 0,
+          "width": 400,
+          "height": 250
+        },
+        "action": {
+          "type": "uri",
+          "uri": "https://counsel.srv2091778.hstgr.cloud/?mode=interpret&openExternalBrowser=1"
+        }
+      },
+      {
+        "bounds": {
+          "x": 400,
+          "y": 0,
+          "width": 400,
+          "height": 250
+        },
+        "action": {
+          "type": "uri",
+          "uri": "https://counsel.srv2091778.hstgr.cloud/go?t=ride&openExternalBrowser=1"
+        }
+      },
+      {
+        "bounds": {
+          "x": 800,
+          "y": 0,
+          "width": 400,
+          "height": 250
+        },
+        "action": {
+          "type": "uri",
+          "uri": "https://counsel.srv2091778.hstgr.cloud/?mode=search&q=places&openExternalBrowser=1"
+        }
+      },
+      {
+        "bounds": {
+          "x": 0,
+          "y": 250,
+          "width": 400,
+          "height": 250
+        },
+        "action": {
+          "type": "uri",
+          "uri": "https://counsel.srv2091778.hstgr.cloud/?mode=search&openExternalBrowser=1"
+        }
+      },
+      {
+        "bounds": {
+          "x": 400,
+          "y": 250,
+          "width": 400,
+          "height": 250
+        },
+        "action": {
+          "type": "uri",
+          "uri": "https://counsel.srv2091778.hstgr.cloud/?mode=search&voice=1&openExternalBrowser=1"
+        }
+      },
+      {
+        "bounds": {
+          "x": 800,
+          "y": 250,
+          "width": 400,
+          "height": 250
+        },
+        "action": {
+          "type": "uri",
+          "uri": "https://counsel.srv2091778.hstgr.cloud/?mode=search&q=price&openExternalBrowser=1"
+        }
+      },
+      {
+        "bounds": {
+          "x": 0,
+          "y": 500,
+          "width": 400,
+          "height": 250
+        },
+        "action": {
+          "type": "uri",
+          "uri": "https://counsel.srv2091778.hstgr.cloud/go?t=tickets&openExternalBrowser=1"
+        }
+      },
+      {
+        "bounds": {
+          "x": 400,
+          "y": 500,
+          "width": 400,
+          "height": 250
+        },
+        "action": {
+          "type": "uri",
+          "uri": "https://counsel.srv2091778.hstgr.cloud/go?t=money&openExternalBrowser=1"
+        }
+      },
+      {
+        "bounds": {
+          "x": 800,
+          "y": 500,
+          "width": 400,
+          "height": 250
+        },
+        "action": {
+          "type": "uri",
+          "uri": "https://counsel.srv2091778.hstgr.cloud/go?t=help&openExternalBrowser=1"
+        }
+      },
+      {
+        "bounds": {
+          "x": 0,
+          "y": 750,
+          "width": 1200,
+          "height": 60
+        },
+        "action": {
+          "type": "richmenuswitch",
+          "richMenuAliasId": "bowon-main",
+          "data": "menu=thai"
+        }
+      }
+    ]
+  }
+}
