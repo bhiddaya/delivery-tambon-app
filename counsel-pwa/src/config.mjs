@@ -51,9 +51,12 @@ export function loadConfig(env = process.env) {
     llmBridgeSecret: env.LLM_BRIDGE_SECRET || "",
     // เสียง Paxa Labs ให้เลือก (ไม่ใส่ = มีแต่เสียง Gemini)
     paxaApiKey: env.PAXA_API_KEY || "",
+    // คีย์เสียเงิน (ไม่ใส่ก็ได้): ใช้เมื่อเครดิตของคีย์ฟรีหมด ทั้ง Paxa และ ElevenLabs (กติกาเจ้าของ 1 ธ.ค. 2569)
+    paxaApiKeyPaid: env.PAXA_API_KEY_PAID || "",
     // iApp (หูและปากภาษาไทย) ใช้ในหน้า /lab
     iappApiKey: env.IAPP_API_KEY || "",
     elevenApiKey: env.ELEVENLABS_API_KEY || "",
+    elevenApiKeyPaid: env.ELEVENLABS_API_KEY_PAID || "",
     // ตารางคำอ่าน "คำอ่านสำหรับเสียง" ใน n8n (workflow rDVjIL66VJ4ywXRe) ตั้งเป็นค่าว่างเพื่อปิด
     pronounceUrl: env.PRONOUNCE_URL ?? "http://n8n:5678/webhook/pronounce-words",
     // ข้อความที่ใช้ตอบเมื่อพบสัญญาณวิกฤต

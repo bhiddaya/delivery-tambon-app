@@ -11,6 +11,7 @@ export const PAXA_VOICES = {
   krayasat: "กระยาสารท (ชาย คุณตาใจดี)",
 };
 
+import { withKeys } from "./gemini-keys.mjs";
 import { spawn } from "node:child_process";
 import { sayWords } from "./pronounce.mjs";
 
@@ -34,9 +35,13 @@ let queue = Promise.resolve();
 export const PAUSE = "[pause 300ms]";
 export const withPauses = (text) => String(text).replace(/[^\S\n]*\n\s*/g, PAUSE);
 
-export function createPaxa(apiKey, fetchFn = fetch) {
+// ข้อความ error จากผู้ให้บริการ (บอกว่าเครดิตหมดหรือไม่) อ่านไม่ได้ก็ไม่เป็นไร
+const bodyOf = (res) => Promise.resolve().then(() => res.text()).catch(() => "");
+
+// keys: คีย์เดียว หรือตัวเลือกคีย์ฟรี->เสียเงิน (gemini-keys.mjs) เครดิตแผนฟรีหมดแล้วใช้คีย์เสียเงิน
+export function createPaxa(keys, fetchFn = fetch) {
   return function synthesize(text, voice, speed = 1) {
-    const job = queue.then(async () => {
+    const job = queue.then(() => withKeys(keys, async (apiKey) => {
       const res = await fetchFn(PAXA_URL, {
         method: "POST",
         headers: { "content-type": "application/json", "x-api-key": apiKey },
@@ -46,9 +51,9 @@ export function createPaxa(apiKey, fetchFn = fetch) {
         }),
         signal: AbortSignal.timeout(30000),
       });
-      if (!res.ok) throw new Error(`Paxa HTTP ${res.status}`);
+      if (!res.ok) throw new Error(`Paxa HTTP ${res.status} ${(await bodyOf(res)).slice(0, 120)}`);
       return Buffer.from(await res.arrayBuffer());
-    });
+    }));
     queue = job.catch(() => {});
     return job;
   };
@@ -61,9 +66,9 @@ export const ELEVEN_PREFIX = "el:";
 export const ELEVEN_MODEL = "eleven_v4_turbo"; // พูดไทยได้ เร็วสุดในที่ทดสอบ (3.7 วินาที)
 let elevenQueue = Promise.resolve();
 
-export function createEleven(apiKey, fetchFn = fetch) {
+export function createEleven(keys, fetchFn = fetch) {
   return function synthesize(text, voiceId, speed = 1) {
-    const job = elevenQueue.then(async () => {
+    const job = elevenQueue.then(() => withKeys(keys, async (apiKey) => {
       const res = await fetchFn(
         `https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voiceId)}?output_format=pcm_24000`,
         {
@@ -78,10 +83,10 @@ export function createEleven(apiKey, fetchFn = fetch) {
           signal: AbortSignal.timeout(30000),
         },
       );
-      if (!res.ok) throw new Error(`ElevenLabs HTTP ${res.status}`);
+      if (!res.ok) throw new Error(`ElevenLabs HTTP ${res.status} ${(await bodyOf(res)).slice(0, 120)}`);
       const pcm = Buffer.from(await res.arrayBuffer());
       return speed === 1 ? pcm : changeTempo(pcm, speed).catch(() => pcm); // ปรับไม่ได้ก็พูดความเร็วปกติ
-    });
+    }));
     elevenQueue = job.catch(() => {});
     return job;
   };

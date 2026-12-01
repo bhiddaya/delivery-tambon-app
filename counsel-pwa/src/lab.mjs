@@ -1,6 +1,7 @@
 // ห้องทดลอง /lab (รหัสเจ้าของ): ลองหู สมอง ปาก หลายแบบด้วยข้อความเดียวกัน แล้วเทียบคุณภาพ เวลา
 // ไม่ได้ใช้ในการคุยจริง ตัวไหนดีค่อยย้ายไปใช้ในโหมดหลัก
 
+import { withKeys } from "./gemini-keys.mjs";
 import { LANGS, createComposer, finishAnswer } from "./compose.mjs";
 import { isMostlyThai, keepSpaces } from "./paxa.mjs";
 
@@ -83,7 +84,7 @@ async function ok(res, who) {
   throw new Error(`${who} HTTP ${res.status} ${body.slice(0, 200)}`);
 }
 
-export function createLab(config, { searchTeachings, readPrompt, paxa, eleven, toThaiQuery }, fetchFn = fetch) {
+export function createLab(config, { searchTeachings, readPrompt, paxa, eleven, toThaiQuery, elevenKeys = config.elevenApiKey }, fetchFn = fetch) {
   // เรียกโมเดลผ่าน n8n bridge ตัวเดิม (ใช้กับงานแปลและให้คะแนน)
   async function llm(model, content, maxTokens = 800) {
     const res = await ok(
@@ -260,7 +261,8 @@ export function createLab(config, { searchTeachings, readPrompt, paxa, eleven, t
     // lang = ภาษาที่ผู้ใช้เลือก: บอก Scribe ไว้ (ประโยคสั้นมากเคยเดาภาษาผิด จีนเป็นเกาหลี) ถ้า Scribe ไม่รับรหัสภาษานั้น ลองใหม่แบบตรวจเอง
     async eleven(wav, vocab, lang = null) {
       if (!config.elevenApiKey) throw new Error("ยังไม่ได้ใส่คีย์ ElevenLabs (ELEVENLABS_API_KEY)");
-      const call = async (code) => {
+      // หู ElevenLabs (NOVA บน PC และเว็บ): คีย์ฟรีก่อน เครดิตหมดแล้วใช้คีย์เสียเงิน
+      const call = (code) => withKeys(elevenKeys, async (apiKey) => {
         const form = new FormData();
         form.append("model_id", "scribe_v3"); // ไม่ระบุภาษา: ให้ Scribe ตรวจเอง ฟังได้ 90+ ภาษา
         form.append("tag_audio_events", "false");
@@ -270,14 +272,14 @@ export function createLab(config, { searchTeachings, readPrompt, paxa, eleven, t
         const res = await ok(
           await fetchFn("https://api.elevenlabs.io/v1/speech-to-text", {
             method: "POST",
-            headers: { "xi-api-key": config.elevenApiKey },
+            headers: { "xi-api-key": apiKey },
             body: form,
             signal: AbortSignal.timeout(120000),
           }),
           "ElevenLabs STT",
         );
         return { text: ((await res.json()).text || "").trim(), via: "scribe_v3" };
-      };
+      });
       if (!lang) return call(null);
       return call(lang).catch(() => call(null));
     },

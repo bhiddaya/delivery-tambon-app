@@ -41,7 +41,7 @@ import {
 } from "./paxa.mjs";
 import { COUNSEL_RULES, NOVA_PROMPT, READERS, voiceCounselPrompt } from "./prompts.mjs";
 import { pronounceWords, sayWords, startPronounceSync, syncPronounceNow } from "./pronounce.mjs";
-import { createKeyPicker } from "./gemini-keys.mjs";
+import { createKeyPicker, isOutOfCredits } from "./gemini-keys.mjs";
 import { MAX_FILE, READ_FILE_TOOL, READ_LINK_TOOL, createLinkReader, toContent } from "./links.mjs";
 import { createSpeakerGate, createVoiceprints } from "./voiceprints.mjs";
 
@@ -73,9 +73,12 @@ const compose = canSearch && canCompose ? createComposer(config) : null;
 const chat = canSearch && canCompose ? createChat(config) : null;
 // คำถามภาษาอื่น: แปลเป็นคำค้นไทยก่อนค้นคลัง (คำตอบยังเป็นภาษาของผู้ถาม)
 const toThaiQuery = canCompose ? createQueryTranslator(config) : async (q) => q;
-const paxa = config.paxaApiKey ? createPaxa(config.paxaApiKey) : null;
+// Paxa / ElevenLabs: คีย์ฟรีก่อน เครดิตหมดแล้วใช้คีย์เสียเงิน 1 ชม. (ไม่มีคีย์เสียเงิน = ใช้คีย์ฟรีอย่างเดียวเหมือนเดิม)
+const paxaKeys = createKeyPicker(config.paxaApiKey, config.paxaApiKeyPaid, undefined, isOutOfCredits);
+const elevenKeys = createKeyPicker(config.elevenApiKey, config.elevenApiKeyPaid, undefined, isOutOfCredits);
+const paxa = config.paxaApiKey ? createPaxa(paxaKeys) : null;
 if (config.pronounceUrl) startPronounceSync(config.pronounceUrl);
-const eleven = config.elevenApiKey ? createEleven(config.elevenApiKey) : null;
+const eleven = config.elevenApiKey ? createEleven(elevenKeys) : null;
 // เสียงพูดแทน Gemini: "el:<voice_id>" = ElevenLabs, ชื่อใน PAXA_VOICES = Paxa
 const isElevenVoice = (v) => !!eleven && typeof v === "string" && v.startsWith(ELEVEN_PREFIX) && v.length > ELEVEN_PREFIX.length;
 // "gemini:<ชื่อเสียง>" = Gemini TTS (ไม่ใช่ Gemini Live) อ่านคำตอบของ Haiku ครบทุกคำด้วยเสียง Gemini เดิม
@@ -495,7 +498,7 @@ async function handleFeedback(req, res) {
 }
 
 // POST /api/lab/{stt,brain,tts} (รหัสเจ้าของ): หน้า /lab เทียบหู สมอง ปาก หลายแบบ
-const lab = createLab(config, { searchTeachings, readPrompt, paxa, eleven, toThaiQuery });
+const lab = createLab(config, { searchTeachings, readPrompt, paxa, eleven, toThaiQuery, elevenKeys });
 // หน้า NOVA: อ่านลิงก์ (คลิป หน้าเว็บ PDF) และไฟล์ที่แนบด้วยปุ่ม + แล้ว Haiku ตอบ (links.mjs)
 const links = canCompose ? createLinkReader({ chat: createChat(config), ears: lab.ears }) : null;
 // ลายเสียงคนที่จำไว้ของ NOVA บนเว็บ: บริการ voiceprint (compose.yml, เครือข่ายภายใน "voice") + ไฟล์ /voiceprints
