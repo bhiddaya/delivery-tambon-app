@@ -42,6 +42,7 @@ import {
 import { COUNSEL_RULES, NOVA_PROMPT, READERS, SEARCH_PROMPT, voiceCounselPrompt } from "./prompts.mjs";
 import { pronounceWords, sayWords, startPronounceSync, syncPronounceNow } from "./pronounce.mjs";
 import { createKeyPicker, isOutOfCredits } from "./gemini-keys.mjs";
+import { createFx } from "./fx.mjs";
 import { MAX_FILE, READ_FILE_TOOL, READ_LINK_TOOL, createLinkReader, toContent } from "./links.mjs";
 import { createSpeakerGate, createVoiceprints } from "./voiceprints.mjs";
 
@@ -238,6 +239,18 @@ async function runTool(mode, query, send, { haiku, onAnswer, length = 2, speaker
   } catch (e) {
     console.error("compose failed:", e.message);
     return "ระบบเรียบเรียงคำตอบขัดข้อง ให้บอกผู้ใช้ว่าขออภัย ลองถามใหม่อีกครั้งครับ ห้ามตอบเอง";
+  }
+}
+
+// GET /api/fx (ไม่ต้องใช้รหัส): อัตราอ้างอิงบาทต่อ 1 หน่วย สำหรับหน้า /go?t=money และการ์ดอัตราแลกเปลี่ยนในแชท LINE
+const fx = createFx();
+async function handleFx(res) {
+  try {
+    const rates = await fx.rates();
+    res.writeHead(200, { "content-type": MIME[".json"], "cache-control": "max-age=600" }).end(JSON.stringify(rates));
+  } catch (e) {
+    console.error("fx failed:", e.message);
+    reply(res, 503, { error: "ยังดึงอัตราแลกเปลี่ยนไม่ได้" });
   }
 }
 
@@ -583,6 +596,7 @@ const server = createServer(async (req, res) => {
   const labPath = path.match(/^\/api\/lab\/(stt|brain|tts|voices|multilang)$/);
   if (labPath && req.method === "POST") return handleLab(req, res, labPath[1]);
   if (path === "/api/ask" && req.method === "POST") return handleAsk(req, res);
+  if (path === "/api/fx" && req.method === "GET") return handleFx(res);
   if (path === "/api/feedback" && req.method === "POST") return handleFeedback(req, res);
   if (path === "/api/tts" && req.method === "POST") return handleTts(req, res);
   if (path === "/api/read" && req.method === "POST") return handleRead(req, res);
