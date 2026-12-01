@@ -11,7 +11,7 @@ const part = (from, to) => app.slice(app.indexOf(from), app.indexOf(to, app.inde
 const handlers = [part('async function start(mode,', 'startBtns.forEach((b) => (b.onclick'),
   part('function transmitText(text)', '// คำถามเริ่มต้น 3 ข้อ'),
   part('function handle(msg)', 'async function start(mode,')].join('\n');
-function harness({token='test-only',language='th',online=true,mic=true}={}) {
+function harness({token='test-only',language='th',online=true,mic=true,nova=true}={}) {
   const elements = new Map();
   const $ = id => {
     if (!elements.has(id)) elements.set(id, {value:'',checked:false,hidden:false,disabled:false,open:false,textContent:''});
@@ -30,7 +30,7 @@ function harness({token='test-only',language='th',online=true,mic=true}={}) {
     GEMINI_VOICES:new Set(['Charon']), ensurePlayback:async()=>{calls.audio++;}, askMic:async()=>{calls.mic++;c.micStream=mic?{}:null;return mic;},
     starting:false, sessionReady:false, pendingText:'', selectedMode:'counsel', ws:null, micStream:null,proc:null,
     startBtns:[{disabled:false,dataset:{mode:'counsel'},classList:{toggle:()=>{}}}], stopBtn:{}, statusEl:{},
-    refreshCommunication:()=>{}, IS_NOVA:true,quickRow:{},location:{protocol:'https:',host:'nova.test'},
+    refreshCommunication:()=>{}, IS_NOVA:nova,deviceId:()=>'device-1',quickRow:{},location:{protocol:'https:',host:'nova.test'},
     WebSocket:Socket, updateSpeed:()=>{},voiceOnlyIn:{checked:false},gate:{},GATE:{},
     touch:()=>{}, setInterval:()=>1,idleTimer:null,checkIdle:()=>{},
     document:{body:{dataset:{}}},startMic:()=>{},watchTalk:()=>{},
@@ -81,4 +81,9 @@ test('all five languages have complete native labels for both channels',()=>{
       assert.equal(typeof TEXT[language][key],'string',`${language}.${key}`);assert.ok(TEXT[language][key].trim());
     }
   }
+});
+test('public page without a code starts as a guest and sends this device id',async()=>{
+  const {c,calls}=harness({token:'',nova:false});
+  assert.equal(await c.start('search'),true); c.ws.onopen();
+  assert.equal(calls.sent[0].token,'');assert.equal(calls.sent[0].device,'device-1');assert.equal(calls.sent[0].mode,'search');
 });

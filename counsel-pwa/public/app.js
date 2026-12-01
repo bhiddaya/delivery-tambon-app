@@ -156,6 +156,16 @@ const DEEP_MODES = startBtns.map((b) => b.dataset.mode).filter((m) => m !== "nov
 const deepMode = new URLSearchParams(location.search).get("mode");
 if (!IS_NOVA && DEEP_MODES.includes(deepMode)) startBtns.forEach((b) => (b.hidden = b.dataset.mode !== deepMode));
 tokenIn.value = readStore(KEYS.token) || "";
+// เครื่องนี้: ผู้ใช้ที่ไม่มีรหัส เซิร์ฟเวอร์นับจำนวนครั้งต่อเครื่องต่อวัน (เก็บไม่ได้ = นับตาม IP แทน)
+const deviceId = () => {
+  try {
+    let id = localStorage.getItem("deviceId");
+    if (!id) localStorage.setItem("deviceId", (id = crypto.randomUUID()));
+    return id;
+  } catch {
+    return "";
+  }
+};
 const savedVoice = readStore(KEYS.voice);
 
 // ความเร็วพูด 0.7-1.2 เท่า: ใช้กับเสียง Paxa และ ElevenLabs เสียงของ Gemini ปรับไม่ได้ จึงปิดแถบและบอกไว้
@@ -729,7 +739,8 @@ async function start(mode, { microphone = false } = {}) {
     return false;
   }
   const token = tokenIn.value.trim();
-  if (!token) {
+  // หน้าทั่วไปไม่มีรหัสก็เริ่มได้ (ผู้เยี่ยมชม จำกัดครั้งต่อวัน) หน้า NOVA ต้องใช้รหัสเจ้าของ
+  if (!token && IS_NOVA) {
     $("settingsPanel").open = true;
     $("accessPanel").open = true;
     tokenIn.focus();
@@ -779,7 +790,7 @@ async function start(mode, { microphone = false } = {}) {
   const lang = langSel.value === "auto" ? null : langSel.value;
   const speed = GEMINI_VOICES.has(voiceSel.value) ? 1 : Number(speedIn.value);
   const speakerCheck = IS_NOVA && voiceOnlyIn.checked; // เฉพาะคนที่จำเสียง
-  ws.onopen = () => ws.send(JSON.stringify({ type: "auth", token, mode, voice: voiceSel.value, ear, length, lang, langA, langB, speed, speakerCheck }));
+  ws.onopen = () => ws.send(JSON.stringify({ type: "auth", token, mode, voice: voiceSel.value, ear, length, lang, langA, langB, speed, speakerCheck, device: deviceId() }));
   updateSpeed(); // ws มีแล้ว: ล็อกแถบความเร็วระหว่างคุย
   ws.onmessage = (e) => handle(JSON.parse(e.data));
   const socket = ws;

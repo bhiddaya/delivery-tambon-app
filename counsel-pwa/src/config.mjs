@@ -39,6 +39,11 @@ export function loadConfig(env = process.env) {
     lineToken: env.LINE_API_TOKEN || "",
     codesFile: env.CODES_FILE || "access/codes.json",
     dailyLimitPerToken: Number(env.DAILY_LIMIT || 30),
+    // ผู้เยี่ยมชม (ไม่ใส่รหัส เช่น ลูกค้าที่กดจากริชเมนู LINE): จำนวนครั้งต่อวัน ต่อเครื่อง / ต่อ IP / รวมทุกคน และนาทีต่อครั้ง
+    guestPerDevice: Number(env.GUEST_PER_DEVICE || 10),
+    guestPerIp: Number(env.GUEST_PER_IP || 40),
+    guestPerDay: Number(env.GUEST_PER_DAY || 300),
+    guestMinutes: Number(env.GUEST_MINUTES || 15),
     // ค้นคำสอน: ครบทั้งสี่ค่าจึงเปิดเครื่องมือค้น
     cfAccountId: env.CF_ACCOUNT_ID || "",
     cfApiToken: env.CF_API_TOKEN || "",

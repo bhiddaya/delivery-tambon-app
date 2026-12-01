@@ -65,6 +65,13 @@ const promptDir = process.env.PROMPT_DIR || join(here, "..", "prompt");
 const config = loadConfig();
 const geminiKeys = createKeyPicker(config.geminiApiKey, config.geminiApiKeyPaid);
 const limiter = createDailyLimiter(config.dailyLimitPerToken);
+// ลูกค้าจากริชเมนู LINE ไม่ต้องใส่รหัส (เจ้าของเลือก 1 ธ.ค. 2569 "No code, daily limit"): ไม่มีรหัส = ผู้เยี่ยมชม
+// ใช้ได้ทุกโหมดยกเว้นหน้า NOVA  จำกัดต่อวัน: ต่อเครื่อง, ต่อ IP (เน็ตมือถือหลายเครื่องใช้ IP เดียวกันได้ จึงสูงกว่า), รวมทุกคน
+// และคุยได้นานสุดครั้งละ guestMinutes นาที  ปรับได้ใน .env: GUEST_PER_DEVICE / GUEST_PER_IP / GUEST_PER_DAY / GUEST_MINUTES
+const guestAll = createDailyLimiter(config.guestPerDay);
+const guestIp = createDailyLimiter(config.guestPerIp);
+const guestDevice = createDailyLimiter(config.guestPerDevice);
+const guestAllowed = (device, ip) => guestAll.allow("all") && guestIp.allow(ip) && guestDevice.allow(device);
 const useFake = process.env.PROVIDER === "fake";
 const canSearch = !!(config.cfAccountId && config.cfApiToken && config.qdrantReadKey);
 const searchTeachings = canSearch ? createTeachingSearch(config) : null;
@@ -616,7 +623,10 @@ const wss = new WebSocketServer({ server, path: "/ws" });
 const SILENCE_100MS = Buffer.alloc(3200).toString("base64");
 const MAX_UTTER_BYTES = 16000 * 2 * 60; // ประโยคยาวสุด 60 วินาที
 
-wss.on("connection", (ws) => {
+wss.on("connection", (ws, req) => {
+  // IP จริงของผู้ใช้ (Caddy ส่งต่อมาใน x-forwarded-for) ใช้จำกัดผู้เยี่ยมชม
+  const ip = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim() || req.socket.remoteAddress || "";
+  let guestTimer = null;
   let session = null;
   let authed = false;
   let elevenEar = false; // หู ElevenLabs (รหัสเจ้าของ)
@@ -664,14 +674,21 @@ wss.on("connection", (ws) => {
     if (!authed) {
       if (msg.type !== "auth") return send({ type: "error", message: "โทเค็นไม่ถูกต้อง" });
       const isOwner = !!config.ownerToken && msg.token === config.ownerToken;
-      const person = await whoIs(msg.token);
+      const guest = !msg.token;
+      const person = guest ? "ผู้เยี่ยมชม" : await whoIs(msg.token);
       if (!person) return send({ type: "error", message: "โทเค็นไม่ถูกต้อง" });
       const mode = MODES[msg.mode] ? msg.mode : "counsel";
       if (mode === "nova" && !isOwner) {
         return send({ type: "error", message: "หน้า NOVA ใช้รหัสเจ้าของเท่านั้น" });
       }
-      if (!limiter.allow(msg.token)) {
-        return send({ type: "error", message: "วันนี้ใช้งานครบจำนวนแล้ว" });
+      if (guest ? !guestAllowed(String(msg.device || "").slice(0, 64) || ip, ip) : !limiter.allow(msg.token)) {
+        return send({ type: "error", message: guest ? "วันนี้ใช้แบบไม่มีรหัสครบจำนวนแล้ว กลับมาใหม่พรุ่งนี้ หรือใส่รหัสเชิญ" : "วันนี้ใช้งานครบจำนวนแล้ว" });
+      }
+      if (guest) {
+        guestTimer = setTimeout(() => {
+          send({ type: "error", message: `คุยครบ ${config.guestMinutes} นาทีแล้ว กดเริ่มใหม่ได้` });
+          ws.close();
+        }, config.guestMinutes * 60_000);
       }
       lang = langOf(msg.lang);
       if (lang && lang !== "th") crisisText = config.crisisMessageEn;
@@ -899,6 +916,7 @@ wss.on("connection", (ws) => {
   });
 
   ws.on("close", () => {
+    clearTimeout(guestTimer);
     clearInterval(keepAlive);
     session?.close();
     session = null;
