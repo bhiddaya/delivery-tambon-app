@@ -43,6 +43,7 @@ import { COUNSEL_RULES, NOVA_PROMPT, READERS, SEARCH_PROMPT, voiceCounselPrompt 
 import { pronounceWords, sayWords, startPronounceSync, syncPronounceNow } from "./pronounce.mjs";
 import { createKeyPicker, isOutOfCredits } from "./gemini-keys.mjs";
 import { createFx } from "./fx.mjs";
+import { createThailandAsk } from "./thailand.mjs";
 import { MAX_FILE, READ_FILE_TOOL, READ_LINK_TOOL, createLinkReader, toContent } from "./links.mjs";
 import { createSpeakerGate, createVoiceprints } from "./voiceprints.mjs";
 
@@ -388,6 +389,23 @@ async function handleLineAnswer(req, res) {
 // n8n workflow "ค้นคลังคำสอนสำหรับ Claude" ใช้ค้นก่อนตอบเรื่องธรรมะและปัญหาชีวิต
 // body { query, mode: "dhamma" | "counsel" } -> { sources: [{id,type,cite,text}] } · { count: true } -> { counts }
 const lineSearchLimiter = createDailyLimiter(500); // แยกจากโควตา LINE
+// POST /api/line/thailand (n8n, กุญแจ LINE): ปุ่ม/คำพูด "ค้นหาทั่วไทย" ในแชท LINE -> { text, fallback }
+// คีย์ฟรีก่อน หมดแล้วคีย์เสียเงิน แยกจากของการคุยสด (โควตาค้นหาไม่ลากการคุยสดไปคีย์เสียเงิน)
+const thailand = createThailandAsk({ keys: createKeyPicker(config.geminiApiKey, config.geminiApiKeyPaid) });
+async function handleLineThailand(req, res) {
+  if (!config.lineToken || bearer(req) !== config.lineToken) return reply(res, 401, { error: "กุญแจไม่ถูกต้อง" });
+  let d;
+  try {
+    d = await readJson(req);
+  } catch {
+    return reply(res, 400, { error: "รูปแบบข้อมูลไม่ถูกต้อง" });
+  }
+  const question = String(d.question || "").trim();
+  if (!question) return reply(res, 400, { error: "ไม่มีคำถาม" });
+  if (!lineLimiter.allow("line")) return reply(res, 429, { error: "วันนี้ใช้งานครบจำนวนแล้ว" });
+  reply(res, 200, await thailand.ask(question));
+}
+
 async function handleLineSearch(req, res) {
   if (!config.lineToken || bearer(req) !== config.lineToken) return reply(res, 401, { error: "กุญแจไม่ถูกต้อง" });
   if (!searchTeachings) return reply(res, 503, { error: "ยังไม่เปิดใช้การค้น" });
@@ -607,6 +625,7 @@ const server = createServer(async (req, res) => {
   }
   if (path.startsWith("/api/voice/")) return handleVoice(req, res, path);
   if (path === "/api/line/answer" && req.method === "POST") return handleLineAnswer(req, res);
+  if (path === "/api/line/thailand" && req.method === "POST") return handleLineThailand(req, res);
   if (path === "/api/line/search" && req.method === "POST") return handleLineSearch(req, res);
   if (path === "/api/stt" && req.method === "POST") return handleStt(req, res);
   const urlPath = path === "/" || path === "/nova" ? "/index.html" : path === "/lab" ? "/lab.html" : path; // /nova = หน้าเดียวกัน แสดงแบบ NOVA
