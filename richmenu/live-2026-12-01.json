@@ -1,0 +1,332 @@
+{
+  "readAt": "2026-12-01",
+  "defaultId": "richmenu-88388966d9e05a7fa7756034feb11943",
+  "aliases": [
+    {
+      "richMenuAliasId": "bowon-main",
+      "richMenuId": "richmenu-88388966d9e05a7fa7756034feb11943"
+    },
+    {
+      "richMenuAliasId": "bowon-main-v10",
+      "richMenuId": "richmenu-88388966d9e05a7fa7756034feb11943"
+    },
+    {
+      "richMenuAliasId": "bowon-main-v11",
+      "richMenuId": "richmenu-88388966d9e05a7fa7756034feb11943"
+    },
+    {
+      "richMenuAliasId": "bowon-main-v12",
+      "richMenuId": "richmenu-88388966d9e05a7fa7756034feb11943"
+    },
+    {
+      "richMenuAliasId": "bowon-main-v2",
+      "richMenuId": "richmenu-88388966d9e05a7fa7756034feb11943"
+    },
+    {
+      "richMenuAliasId": "bowon-main-v3",
+      "richMenuId": "richmenu-88388966d9e05a7fa7756034feb11943"
+    },
+    {
+      "richMenuAliasId": "bowon-main-v6",
+      "richMenuId": "richmenu-9c161078be5bfcc740b7d81fccef31ee"
+    },
+    {
+      "richMenuAliasId": "bowon-main-v7",
+      "richMenuId": "richmenu-88388966d9e05a7fa7756034feb11943"
+    },
+    {
+      "richMenuAliasId": "bowon-main-v9",
+      "richMenuId": "richmenu-88388966d9e05a7fa7756034feb11943"
+    },
+    {
+      "richMenuAliasId": "bowon-more",
+      "richMenuId": "richmenu-90e59b8ba48a43f369c982e4375b4475"
+    },
+    {
+      "richMenuAliasId": "bowon-more-v10",
+      "richMenuId": "richmenu-90e59b8ba48a43f369c982e4375b4475"
+    },
+    {
+      "richMenuAliasId": "bowon-more-v2",
+      "richMenuId": "richmenu-90e59b8ba48a43f369c982e4375b4475"
+    },
+    {
+      "richMenuAliasId": "bowon-more-v3",
+      "richMenuId": "richmenu-90e59b8ba48a43f369c982e4375b4475"
+    },
+    {
+      "richMenuAliasId": "bowon-more-v7",
+      "richMenuId": "richmenu-90e59b8ba48a43f369c982e4375b4475"
+    },
+    {
+      "richMenuAliasId": "bowon-more-v8",
+      "richMenuId": "richmenu-90e59b8ba48a43f369c982e4375b4475"
+    },
+    {
+      "richMenuAliasId": "bowon-more-v9",
+      "richMenuId": "richmenu-90e59b8ba48a43f369c982e4375b4475"
+    },
+    {
+      "richMenuAliasId": "bowon-test-legal",
+      "richMenuId": "richmenu-17892893dfd4cace5eecff693f3c36c1"
+    },
+    {
+      "richMenuAliasId": "bowon-test-main",
+      "richMenuId": "richmenu-88388966d9e05a7fa7756034feb11943"
+    },
+    {
+      "richMenuAliasId": "bowon-test-more",
+      "richMenuId": "richmenu-90e59b8ba48a43f369c982e4375b4475"
+    }
+  ],
+  "defaultMenu": {
+    "name": "บวรไทย เมนูหลัก v15 (แปลภาษา)",
+    "chatBarText": "เมนู บวรไทย",
+    "size": {
+      "width": 2500,
+      "height": 1686
+    },
+    "areas": [
+      {
+        "bounds": {
+          "x": 0,
+          "y": 0,
+          "width": 833,
+          "height": 562
+        },
+        "action": {
+          "label": "สั่งอาหาร",
+          "type": "uri",
+          "uri": "https://liff.line.me/2011443365-RD1UinVM/liff"
+        }
+      },
+      {
+        "bounds": {
+          "x": 833,
+          "y": 0,
+          "width": 833,
+          "height": 562
+        },
+        "action": {
+          "type": "message",
+          "text": "สมัครใช้งาน"
+        }
+      },
+      {
+        "bounds": {
+          "x": 1666,
+          "y": 0,
+          "width": 834,
+          "height": 562
+        },
+        "action": {
+          "type": "message",
+          "text": "คลิปสั้น"
+        }
+      },
+      {
+        "bounds": {
+          "x": 0,
+          "y": 562,
+          "width": 833,
+          "height": 562
+        },
+        "action": {
+          "type": "message",
+          "text": "เทียบราคา"
+        }
+      },
+      {
+        "bounds": {
+          "x": 833,
+          "y": 562,
+          "width": 833,
+          "height": 562
+        },
+        "action": {
+          "type": "message",
+          "text": "ค้นหาสถานที่"
+        }
+      },
+      {
+        "bounds": {
+          "x": 1666,
+          "y": 562,
+          "width": 834,
+          "height": 562
+        },
+        "action": {
+          "type": "richmenuswitch",
+          "data": "menu=more",
+          "richMenuAliasId": "bowon-more-v7"
+        }
+      },
+      {
+        "bounds": {
+          "x": 0,
+          "y": 1124,
+          "width": 833,
+          "height": 562
+        },
+        "action": {
+          "type": "message",
+          "text": "จองตั๋วเดินทาง"
+        }
+      },
+      {
+        "bounds": {
+          "x": 833,
+          "y": 1124,
+          "width": 833,
+          "height": 562
+        },
+        "action": {
+          "type": "message",
+          "text": "แปล"
+        }
+      },
+      {
+        "bounds": {
+          "x": 1666,
+          "y": 1124,
+          "width": 834,
+          "height": 562
+        },
+        "action": {
+          "type": "message",
+          "text": "จ่ายภาษี"
+        }
+      }
+    ]
+  },
+  "menus": {
+    "richmenu-49d73141f4eae6e9501640365f09cf02": {
+      "name": "บวรไทย หน้า 2 คู่ทดสอบเจ้าของ",
+      "chatBarText": "เมนู บวรไทย"
+    },
+    "richmenu-5e839153d7d29dc891bab7f184129413": {
+      "name": "บวรไทย เมนูเพิ่มเติม v3",
+      "chatBarText": "เมนู บวรไทย"
+    },
+    "richmenu-2820b210b75afbc7b22dcb043a50d81f": {
+      "name": "บวรไทย เมนูเพิ่มเติม v2",
+      "chatBarText": "เมนู บวรไทย"
+    },
+    "richmenu-d96dd4c83a53357db19eb73b196788a5": {
+      "name": "บวรไทย เมนูหลัก v9 (จองตั๋ว/บิล/ภาษี)",
+      "chatBarText": "เมนู บวรไทย"
+    },
+    "richmenu-5f54437c62210b0d015340b0e5441a69": {
+      "name": "บวรไทย เมนูเพิ่มเติม v7 (สมัครงาน)",
+      "chatBarText": "เมนู บวรไทย"
+    },
+    "richmenu-1dbf1b2da396ab08464b8f6ec82248b2": {
+      "name": "บวรไทย เมนูเพิ่มเติม v12 (เรียนพุทธยาน ภาพใหม่)",
+      "chatBarText": "เมนู บวรไทย"
+    },
+    "richmenu-6332f0426af0751a0a246d98e9fb076b": {
+      "name": "บวรไทย เมนูหลัก คู่ทดสอบเจ้าของ",
+      "chatBarText": "เมนู บวรไทย"
+    },
+    "richmenu-6e57411e66efcae8cff620e1b9e9e69f": {
+      "name": "บวรไทย เมนูเพิ่มเติม v11 (Auto Clip, Auto Ebook)",
+      "chatBarText": "เมนู บวรไทย"
+    },
+    "richmenu-88388966d9e05a7fa7756034feb11943": {
+      "name": "บวรไทย เมนูหลัก v15 (แปลภาษา)",
+      "chatBarText": "เมนู บวรไทย"
+    },
+    "richmenu-db433b672b5d6b2d3c79129bccf53146": {
+      "name": "บวรไทย เมนูหลัก v3 (LIFF สั่งอาหาร)",
+      "chatBarText": "เมนู บวรไทย"
+    },
+    "richmenu-56e14d8ede2ad804f48a68cae3b60f69": {
+      "name": "บวรไทย สมัคร/อื่นๆ v1",
+      "chatBarText": "เมนู บวรไทย"
+    },
+    "richmenu-0fc7abd5acd5472593c9a4cc6308f77f": {
+      "name": "บวรไทย เมนูเพิ่มเติม v10 (auto clip+ebook)",
+      "chatBarText": "เมนู บวรไทย"
+    },
+    "richmenu-81db137b257ba25d793aa0c42227f5c7": {
+      "name": "บวรไทย เมนูหลัก v12 (ภาพ Travel Card)",
+      "chatBarText": "เมนู บวรไทย"
+    },
+    "richmenu-f63891e017fde1f5aa867b0ebb3dd493": {
+      "name": "บวรไทย เมนูเพิ่มเติม v13 (ปลูกต้นไม้ตำบล)",
+      "chatBarText": "เมนู บวรไทย"
+    },
+    "richmenu-742aa1223fa1f3e8d08cac9bdee10e3e": {
+      "name": "บวรไทย เมนูหลัก v7 (เทียบราคา)",
+      "chatBarText": "เมนู บวรไทย"
+    },
+    "richmenu-d45a6c6c71aec84d2a4249a73a4788a0": {
+      "name": "บวรไทย เมนูหลัก v11 (ภาพ Travel Card)",
+      "chatBarText": "เมนู บวรไทย"
+    },
+    "richmenu-1b75319d2a2ec8f6739202483e2d5912": {
+      "name": "บวรไทย เมนูหลัก v1",
+      "chatBarText": "เมนู บวรไทย"
+    },
+    "richmenu-9c161078be5bfcc740b7d81fccef31ee": {
+      "name": "บวรไทย เมนูหลัก v6 (ค้นหาสถานที่)",
+      "chatBarText": "เมนู บวรไทย"
+    },
+    "richmenu-62ef3fdaf76ed4dbcb522c2e677d39bb": {
+      "name": "บวรไทย เมนูเพิ่มเติม v9 (คลิปสั้น)",
+      "chatBarText": "เมนู บวรไทย"
+    },
+    "richmenu-db9949071fa9d34a1494c2bf782ea346": {
+      "name": "บวรไทย เมนูเพิ่มเติม v8 (9 ปุ่ม + ธรรมะ)",
+      "chatBarText": "เมนู บวรไทย"
+    },
+    "richmenu-17892893dfd4cace5eecff693f3c36c1": {
+      "name": "ทดสอบ ปรึกษากฎหมาย (เจ้าของ)",
+      "chatBarText": "ปรึกษากฎหมาย"
+    },
+    "richmenu-4b5634ebf2b376d9c1b91a142dab83eb": {
+      "name": "บวรไทย เมนูหลัก v9 (จองตั๋ว/บิล/ภาษี)",
+      "chatBarText": "เมนู บวรไทย"
+    },
+    "richmenu-ae93c4db02262f415fec271b0cb2a118": {
+      "name": "บวรไทย เมนูหลัก v10 (อัตราแลกเปลี่ยน)",
+      "chatBarText": "เมนู บวรไทย"
+    },
+    "richmenu-3925256cf50eca785ed9ba30bcdcd1a9": {
+      "name": "บวรไทย เมนูหลัก v13 (สมัครใช้งาน)",
+      "chatBarText": "เมนู บวรไทย"
+    },
+    "richmenu-90e59b8ba48a43f369c982e4375b4475": {
+      "name": "ทดสอบ หน้า 2 ปรึกษากฎหมาย (เจ้าของ)",
+      "chatBarText": "เมนู บวรไทย"
+    },
+    "richmenu-44da94fa03fab5f4112d3a759786b91a": {
+      "name": "บวรไทย เมนูเพิ่มเติม v3",
+      "chatBarText": "เมนู บวรไทย"
+    },
+    "richmenu-068c14e57126886b61d81e50e14a2615": {
+      "name": "ทดสอบ หน้า 2 ปรึกษากฎหมาย (เจ้าของ)",
+      "chatBarText": "เมนู บวรไทย"
+    },
+    "richmenu-5b2315888438acfa7a5dcc4aa1fe8da5": {
+      "name": "บวรไทย เมนูหลัก v3",
+      "chatBarText": "เมนู บวรไทย"
+    },
+    "richmenu-1dc2ef4f3fdfa667d7c0db1c0b29d5d0": {
+      "name": "บวรไทย เมนูหลัก v14 (Auto Clip ที่มุมขวาบน)",
+      "chatBarText": "เมนู บวรไทย"
+    },
+    "richmenu-10b8210613b7bd9203a5c8e9b7258fc1": {
+      "name": "บวรไทย เมนูหลัก v2",
+      "chatBarText": "เมนู บวรไทย"
+    },
+    "richmenu-b2917e17ffc10b020a453fbcc6324e51": {
+      "name": "บวรไทย เมนูหลัก v4",
+      "chatBarText": "เมนู บวรไทย"
+    },
+    "richmenu-37118cad88a2df86c39a0faf5c726c15": {
+      "name": "บวรไทย เมนูหลัก v5",
+      "chatBarText": "เมนู บวรไทย"
+    }
+  }
+}

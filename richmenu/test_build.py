@@ -8,7 +8,9 @@ from PIL import Image
 HERE = Path(__file__).parent
 MENUS = json.loads((HERE / "menus.json").read_text(encoding="utf-8"))
 # ข้อความที่ router เดิมรู้จัก (เตรียมเลือกบริการจากภาษาพูด MENU) ปุ่มไทยที่ส่งข้อความต้องเป็นคำเหล่านี้
-ROUTER_TEXTS = {"สั่งอาหาร/ของแห้ง", "เรียกรถ/ส่งคน", "ค้นหาสถานที่", "แปล", "จองตั๋วเดินทาง", "แจ้งเรื่อง"}
+ROUTER_TEXTS = {"เรียกรถ/ส่งคน", "ค้นหาสถานที่", "แปล", "จองตั๋วเดินทาง", "แจ้งเรื่อง"}
+# ปุ่มสั่งอาหารเดิมเปิดแอปสั่งอาหาร (LIFF) ในหน้าต่าง LINE: ปุ่มที่ไม่เปลี่ยนต้องคง action เดิม (live-2026-12-01.json)
+FOOD_LIFF = "https://liff.line.me/2011443365-RD1UinVM/liff"
 SITE = "https://counsel.srv2091778.hstgr.cloud/"
 
 
@@ -39,7 +41,7 @@ def test_every_uri_is_allowed_and_external():
     for name, menu in MENUS.items():
         for a in menu["areas"]:
             act = a["action"]
-            if act["type"] == "uri":
+            if act["type"] == "uri" and act["uri"] != FOOD_LIFF:
                 assert act["uri"].startswith(SITE), act
                 assert "openExternalBrowser=1" in act["uri"], act
 
@@ -49,9 +51,12 @@ def test_thai_keeps_existing_texts():
     texts = [a["action"]["text"] for a in thai if a["action"]["type"] == "message"]
     assert set(texts) == ROUTER_TEXTS, texts
     posts = {a["action"]["data"] for a in thai if a["action"]["type"] == "postback"}
-    assert posts == {"search=ask", "menu=all"}, posts
-    talk = [a["action"]["uri"] for a in thai if a["action"]["type"] == "uri"]
-    assert talk == [SITE + "?mode=search&voice=1&openExternalBrowser=1"], talk
+    assert posts == {"search=ask"}, posts
+    uris = [a["action"]["uri"] for a in thai if a["action"]["type"] == "uri"]
+    assert uris == [FOOD_LIFF, SITE + "?mode=search&voice=1&openExternalBrowser=1"], uris
+    # บริการทั้งหมด: ไปหน้า 2 เดิม (ปุ่มเดียวที่ไปหน้า 2) และ router ได้ postback menu=all ตอบรายการทุกบริการ
+    switch = [a["action"] for a in thai if a["action"]["type"] == "richmenuswitch"]
+    assert switch == [{"type": "richmenuswitch", "richMenuAliasId": "bowon-more", "data": "menu=all"}], switch
 
 
 def test_world_has_thai_switch_and_nine_links():

@@ -56,7 +56,8 @@ MENUS = {
     "thai-main-v16": {
         "chatBarText": "เมนู · กดพูด",
         "tiles": [
-            ("food", "สั่งอาหาร", "", msg("สั่งอาหาร/ของแห้ง")),
+            # สั่งอาหารคง action เดิมของเมนู v15 (เปิดแอปสั่งอาหาร LIFF ในหน้าต่าง LINE) ดู live-2026-12-01.json
+            ("food", "สั่งอาหาร", "", {"type": "uri", "uri": "https://liff.line.me/2011443365-RD1UinVM/liff"}),
             ("car", "เรียกรถ", "", msg("เรียกรถ/ส่งคน")),
             ("places", "ที่เที่ยว/ร้าน", "ใกล้ฉัน", msg("ค้นหาสถานที่")),
             ("search", "ค้นหาทั่วไทย", "", post("search=ask", "ค้นหาทั่วไทย")),
@@ -64,7 +65,8 @@ MENUS = {
             ("translate", "แปลภาษา", "", msg("แปล")),
             ("tickets", "ตั๋วเดินทาง", "", msg("จองตั๋วเดินทาง")),
             ("report", "แจ้งเรื่อง", "", msg("แจ้งเรื่อง")),
-            ("all", "บริการทั้งหมด", "", post("menu=all", "บริการทั้งหมด")),
+            # ไปหน้า 2 เดิม (เมนู v15 มีปุ่มนี้ปุ่มเดียวที่ไปหน้า 2) และ LINE ส่ง postback menu=all ให้ router ตอบรายการทุกบริการ
+            ("all", "บริการทั้งหมด", "", {"type": "richmenuswitch", "richMenuAliasId": "bowon-more", "data": "menu=all"}),
         ],
         "strip": None,
     },

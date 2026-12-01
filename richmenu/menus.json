@@ -16,8 +16,8 @@
           "height": 270
         },
         "action": {
-          "type": "message",
-          "text": "สั่งอาหาร/ของแห้ง"
+          "type": "uri",
+          "uri": "https://liff.line.me/2011443365-RD1UinVM/liff"
         }
       },
       {
@@ -113,9 +113,9 @@
           "height": 270
         },
         "action": {
-          "type": "postback",
-          "data": "menu=all",
-          "displayText": "บริการทั้งหมด"
+          "type": "richmenuswitch",
+          "richMenuAliasId": "bowon-more",
+          "data": "menu=all"
         }
       }
     ]
