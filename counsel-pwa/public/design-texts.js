@@ -25,7 +25,7 @@ export const DESIGN_TEXT = {
     chooseTitle: "今天，想从哪里聊起？", chooseHint: "选一个话题，就可以开始说话。",
     counsel: "聊聊生活", novaCounsel: "聊聊生活", counselHint: "说说心事，一起理清思绪。",
     dhamma: "问问佛法", novaDhamma: "问问佛法", dhammaHint: "用简单的话，理解佛教的教导。",
-    interpret: "帮我翻译", interpretHint: "你一句，我一句，让语言不再隔阂。", search: "搜索泰国", searchHint: "泰国各地的地点、商店、服务和新闻。",
+    interpret: "帮我翻译", interpretHint: "你一句，我一句，让语言不再隔阂。", search: "搜索泰国", searchHint: "泰国各地的地点、商店、服务和新闻。", qPlaces: "附近好吃好玩的地方：", qPrice: "这个价格合理吗：",
     accessTitle: "访问代码", accessHint: "首次输入，此设备会记住。", settingsTitle: "语音与回答", settingsHint: "默认设置即可开始。", pairTitle: "翻译语言", pairHint: "选择两位说话者的语言。",
     chatTitle: "你的对话空间", emptyTitle: "从一个简单的问题开始。", emptyHint: "先选择上方模式，然后说话或打字。", quickTitle: "也可以从这些话题开始", textPh: "写下你想聊的事…", saveReply: "保存这段回答", stop: "结束对话", notConnected: "选择模式，即可开始", footnote: "一次聊一件事，随时可以停下来。", languageLabel: "语言", personA: "第一位的语言", personB: "第二位的语言"
   },

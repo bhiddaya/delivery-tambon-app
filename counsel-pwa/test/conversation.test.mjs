@@ -10,7 +10,8 @@ const app = fs.readFileSync(new URL('../public/app.js', import.meta.url), 'utf8'
 const part = (from, to) => app.slice(app.indexOf(from), app.indexOf(to, app.indexOf(from)));
 const handlers = [part('async function start(mode,', 'startBtns.forEach((b) => (b.onclick'),
   part('function transmitText(text)', '// คำถามเริ่มต้น 3 ข้อ'),
-  part('function handle(msg)', 'async function start(mode,')].join('\n');
+  part('function handle(msg)', 'async function start(mode,'),
+  part('function urlStart(search)', '// ↑ urlStart')].join('\n');
 function harness({token='test-only',language='th',online=true,mic=true,nova=true}={}) {
   const elements = new Map();
   const $ = id => {
@@ -34,7 +35,7 @@ function harness({token='test-only',language='th',online=true,mic=true,nova=true
     WebSocket:Socket, updateSpeed:()=>{},voiceOnlyIn:{checked:false},gate:{},GATE:{},
     touch:()=>{}, setInterval:()=>1,idleTimer:null,checkIdle:()=>{},
     document:{body:{dataset:{}}},startMic:()=>{},watchTalk:()=>{},
-    textIn:{value:''},followSpokenLanguage:()=>{},suggestFollowups:()=>{}};
+    textIn:{value:''},followSpokenLanguage:()=>{},suggestFollowups:()=>{},URLSearchParams};
   vm.runInNewContext(handlers,c);
   return {c,calls,$};
 }
@@ -86,4 +87,11 @@ test('public page without a code starts as a guest and sends this device id',asy
   const {c,calls}=harness({token:'',nova:false});
   assert.equal(await c.start('search'),true); c.ws.onopen();
   assert.equal(calls.sent[0].token,'');assert.equal(calls.sent[0].device,'device-1');assert.equal(calls.sent[0].mode,'search');
+});
+test('q=price prefills without sending and voice=1 asks for voice input',()=>{
+  const {c,calls}=harness();
+  assert.equal(c.urlStart('?mode=search&q=price&voice=1&openExternalBrowser=1'),true);
+  assert.equal(c.textIn.value,'qPrice');assert.equal(calls.sent.length,0);
+  const d=harness().c; assert.equal(d.urlStart('?q=places'),false); assert.equal(d.textIn.value,'qPlaces');
+  const e=harness().c; assert.equal(e.urlStart('?q=other'),false); assert.equal(e.textIn.value,'');
 });

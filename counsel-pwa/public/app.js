@@ -817,6 +817,16 @@ startBtns.forEach((b) => (b.onclick = () => {
 }));
 if (!IS_NOVA && DEEP_MODES.includes(deepMode)) selectedMode = deepMode;
 refreshCommunication();
+// ลิงก์จากเมนูต่างชาติ: ?q=places|price ใส่ข้อความตัวอย่างในช่องพิมพ์ (ไม่ส่งเอง), ?voice=1 เลือก "ใช้เสียง" ไว้ให้
+// (เปิดไมค์ได้ต่อเมื่อผู้ใช้แตะ "เริ่มพูด" เอง ตามกติกาของเบราว์เซอร์)
+function urlStart(search) {
+  const p = new URLSearchParams(search);
+  const q = { places: "qPlaces", price: "qPrice" }[p.get("q")];
+  if (q) textIn.value = t(q);
+  return p.get("voice") === "1";
+}
+// ↑ urlStart
+if (urlStart(location.search)) chooseInput("voice");
 
 // เตือนก่อนกดเริ่ม: เปิดในแอปอื่น หรือเคยปฏิเสธสิทธิ์ไมค์ไว้
 if (IN_APP) addLine("sys", micHelp());

@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1c4938">
+<title>JARVIS NOVA</title>
+<style>
+  :root { --ink:#183e38; --muted:#536d66; --accent:#21634f; --page:#f2f6f3; --paper:#fff; --line:#d8e5dd; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page); color: var(--ink); font: 17px/1.6 "Leelawadee UI", "Microsoft YaHei", Tahoma, system-ui, sans-serif; }
+  main { max-width: 560px; margin: auto; padding: 16px 16px 40px; }
+  .topics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 18px; }
+  .topics a { text-align: center; padding: 10px 4px; border-radius: 12px; background: var(--paper); border: 1px solid var(--line); color: var(--ink); text-decoration: none; font-size: 15px; min-height: 44px; }
+  .topics a.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+  h1 { margin: 6px 0 4px; font-size: 26px; }
+  .intro, .small { color: var(--muted); margin: 0 0 14px; }
+  .small { font-size: 14px; }
+  .links { display: grid; gap: 10px; margin: 14px 0; }
+  .btn { display: block; padding: 14px 16px; min-height: 52px; border-radius: 14px; background: var(--accent); color: #fff; text-decoration: none; font-size: 19px; font-weight: 600; }
+  .btn.ask { background: var(--paper); color: var(--accent); border: 2px solid var(--accent); text-align: center; }
+  .tips { padding-left: 20px; color: var(--muted); }
+  .rates { background: var(--paper); border: 1px solid var(--line); border-radius: 14px; padding: 12px 16px; }
+  .rate { display: flex; justify-content: space-between; padding: 6px 0; border-top: 1px solid var(--line); font-size: 19px; }
+</style>
+</head>
+<body>
+<main></main>
+<script type="module" src="/go.js"></script>
+</body>
+</html>
