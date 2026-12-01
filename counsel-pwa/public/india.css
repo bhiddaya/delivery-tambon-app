@@ -1,0 +1,53 @@
+/* India / Hindi only. The portrait is a background layer, never a floating card. */
+:root:lang(hi){--ink:#30264f;--muted:#6e647a;--accent:#514080;--accent-deep:#392b63;--page:#f8f5f1;--soft:#f0eaf4;--line:#e5dce5;--hero:#f5ecdf;--warm:#a87532;--india-photo:url('/assets/india-welcome-v1.webp')}
+body:lang(hi){background:radial-gradient(ellipse at 94% 0,#eae1f0 0,transparent 32%),var(--page)}
+:lang(hi) .hero{
+  display:flex;align-items:center;min-height:470px;padding:42px 52px;
+  border-radius:28px;border:1px solid #e7d8c9;
+  background-color:#f5ecdf;
+  background-image:linear-gradient(90deg,#faf5ed 0%,#faf5edf5 43%,#f6efe7a6 61%,#f5ecdf00 76%),var(--india-photo);
+  background-size:100% 100%,auto 100%;background-position:center,right 20px bottom;background-repeat:no-repeat;
+}
+:lang(hi) .hero-copy{display:block;max-width:56%;z-index:2;padding:12px 0}
+:lang(hi) .hero .eyebrow{font-size:14px;letter-spacing:.13em;color:#815c2f;margin-bottom:16px}
+:lang(hi) .hero .eyebrow:before{background:#aa763b;width:28px}
+:lang(hi) .hero h1{font-size:48px;line-height:1.5;font-weight:600;letter-spacing:-.035em;margin:0 0 16px;color:#30264f}
+:lang(hi) .hero-intro{font-size:17px;line-height:1.95;white-space:pre-line;max-width:35ch;color:#68596c}
+:lang(hi) .hero .portrait{display:none}
+:lang(hi) .hero:after{content:"";position:absolute;inset:20px;border:1px solid #a8753224;border-radius:15px;pointer-events:none}
+:lang(hi) .mode-section{margin-top:32px}
+:lang(hi) .mode-card{border-radius:20px;background:#fffdfa;border-color:#e6dfe4;box-shadow:0 6px 18px -15px #47355542}
+:lang(hi) .mode-card[data-mode=counsel] .mode-icon{background:#f1e8ee;color:#844b70}
+:lang(hi) .mode-card[data-mode=dhamma] .mode-icon{background:#f5ecda;color:#886126}
+:lang(hi) .mode-card[data-mode=interpret] .mode-icon{background:#eae5f5;color:#514080}
+:lang(hi) .chat-card{border-radius:20px;background:#fffdfb;box-shadow:0 10px 30px -24px #51408055}
+:lang(hi) .chat-heading{border-color:#e9dde6}
+:lang(hi) .brand-emblem{background:#514080;box-shadow:0 3px 10px #51408018}
+:lang(hi) .language-switch select{background:#fffcf8;border-color:#e3d7df}
+@media(max-width:760px){
+  :lang(hi) .hero{display:block;min-height:558px;padding:25px 25px;border-radius:24px;
+    background-image:linear-gradient(180deg,#fbf6ee 0%,#fbf6ee 38%,#fbf6ee00 53%),var(--india-photo);
+    background-size:100% 100%,auto 315px;background-position:center,right 7px bottom;background-repeat:no-repeat}
+  :lang(hi) .hero-copy{display:block;max-width:100%;padding:0}
+  :lang(hi) .hero .eyebrow{font-size:12px;letter-spacing:.11em;margin-bottom:10px}
+  :lang(hi) .hero h1{font-size:34px;line-height:1.5;margin-bottom:12px}
+  :lang(hi) .hero-intro{font-size:15px;line-height:1.95;white-space:pre-line;max-width:none}
+  :lang(hi) .hero:after{inset:13px;border-radius:12px}
+  :lang(hi) .mode-section{margin-top:24px}
+  :lang(hi) .mode-card{border-radius:16px;padding:17px 16px}
+  :lang(hi) .section-heading h2{font-size:21px;line-height:1.6}
+}
+@media(max-width:370px){:lang(hi) .hero{padding:24px 22px;min-height:545px;background-size:100% 100%,auto 305px}:lang(hi) .hero h1{font-size:31px}}
+
+/* Reuse the established desktop JARVIS NOVA symbol on the India page. */
+.jarvis-brand-mark{display:none}
+:lang(hi) .brand-emblem{width:46px;height:46px;background:transparent;box-shadow:none}
+:lang(hi) .brand-emblem>svg{display:none}
+:lang(hi) .brand-emblem>.jarvis-brand-mark{display:block;width:100%;height:100%;object-fit:contain}
+:lang(hi) .brand-name{font-size:22px;letter-spacing:.075em;white-space:nowrap}
+@media(max-width:760px){
+  :lang(hi) .brand{gap:9px}
+  :lang(hi) .brand-emblem{width:39px;height:39px;flex-shrink:0}
+  :lang(hi) .brand-name{font-size:16px;letter-spacing:.07em}
+  :lang(hi) .language-switch select{max-width:137px}
+}

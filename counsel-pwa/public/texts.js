@@ -1,8 +1,11 @@
-// ตัวหนังสือบนหน้าเว็บ: เลือกภาษาไทย = th, ภาษาอื่น = en, อัตโนมัติ = ตามภาษาของเครื่อง (app.js uiLang)
+import { LOCALES } from "./locales.js";
+import { DESIGN_TEXT } from "./design-texts.js";
+// Selected language drives the screen. Less common messages fall back to English.
 // ค่าที่เป็นฟังก์ชันรับค่าที่ต้องแทรก เช่นชื่อไฟล์
 export const TEXT = {
   th: {
-    title: "ที่ปรึกษา",
+    languageLabel: "ภาษา",
+    title: "NOVA WEB",
     langAuto: "อัตโนมัติ (ตามภาษาที่พูด)",
     tokenLabel: "รหัสเชิญ",
     ownerCode: "รหัสเจ้าของ",
@@ -30,6 +33,8 @@ export const TEXT = {
     novaMode: "NOVA",
     interpretLabel: "แปลสดระหว่างสองคน: ภาษาของคนที่ ๑ และคนที่ ๒",
     interpret: "แปลสด",
+    search: "ค้นหาทั่วไทย",
+    searchHint: "ถามเรื่องสถานที่ ร้าน บริการ ข่าว ทั่วประเทศไทย",
     interpretMode: "แปลสด",
     interpretHow: (a, b) => `แปลสด ${a} ⇄ ${b}: พูดทีละคน แล้วรอฟังคำแปลจบก่อนพูดต่อ`,
     sameLang: "เลือกสองภาษาที่ไม่ซ้ำกัน",
@@ -105,7 +110,8 @@ export const TEXT = {
     saveRetry: "บันทึกไม่สำเร็จ ลองใหม่อีกครั้ง",
   },
   en: {
-    title: "Counsel",
+    languageLabel: "Language",
+    title: "NOVA WEB",
     langAuto: "Auto (follow the speaker)",
     tokenLabel: "Invite code",
     ownerCode: "Owner code",
@@ -133,6 +139,8 @@ export const TEXT = {
     novaMode: "NOVA",
     interpretLabel: "Live interpreting between two people: person 1 and person 2 languages",
     interpret: "Live interpret",
+    search: "Search Thailand",
+    searchHint: "Places, shops, services and news across Thailand",
     interpretMode: "Live interpret",
     interpretHow: (a, b) => `Live interpreting ${a} ⇄ ${b}: speak one at a time and let the translation finish before the next person talks`,
     sameLang: "Choose two different languages",
@@ -208,3 +216,16 @@ export const TEXT = {
     saveRetry: "Could not save, please try again",
   },
 };
+
+for (const [lang, strings] of Object.entries(LOCALES)) {
+  TEXT[lang] = { ...TEXT.en, ...strings };
+  for (const [key, value] of Object.entries(strings)) {
+    if (typeof value === "string" && /\{\d+\}/.test(value)) {
+      TEXT[lang][key] = (...args) => value.replace(/\{(\d+)\}/g, (_m, i) => args[Number(i)] ?? "");
+    }
+  }
+  TEXT[lang].voicePeople = (people) => people ? strings.voicePeople.replace("{0}", people) : strings.voicePeopleEmpty;
+  // Prompts are internal; the output must follow the chosen language, not English.
+  TEXT[lang].freshSys = TEXT.en.freshSys.replace(", in English.", `. Language: ${lang}.`);
+}
+for (const [lang, strings] of Object.entries(DESIGN_TEXT)) Object.assign(TEXT[lang], strings);

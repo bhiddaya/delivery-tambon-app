@@ -2,6 +2,11 @@
 // ใช้ ScriptProcessor เพื่อให้เรียบง่ายในขั้นแรก ควรย้ายไป AudioWorklet ภายหลัง
 
 import { TEXT } from "/texts.js";
+import { makeUnsay } from "/unsay.js";
+import { detectLanguage } from "/language.js";
+import { setupPwa } from "/pwa.js";
+import { setupQuestionHint, setupGreetingMarquee } from "/question-hint.js";
+let unsay = (text) => String(text);
 
 const $ = (id) => document.getElementById(id);
 const logEl = $("log");
@@ -14,6 +19,8 @@ const voiceSel = $("voice");
 const langSel = $("lang");
 const textIn = $("text");
 const orbEl = $("orb");
+setupQuestionHint(textIn);
+const greetingMarquee = setupGreetingMarquee($("heroTitle"));
 
 // หน้า /nova: หน้าเดียวกันแต่แสดงแบบ NOVA ใช้รหัสเจ้าของ (เก็บแยกจากรหัสเชิญ) เสียงเริ่มต้น Charon เหมือน NOVA บนเครื่อง
 const IS_NOVA = location.pathname.replace(/\/$/, "") === "/nova";
@@ -22,46 +29,73 @@ const KEYS = IS_NOVA
   : { token: "token", voice: "voice", ear: "ear", length: "length", lang: "lang", langA: "langA", langB: "langB", speed: "speed" };
 if (IS_NOVA) {
   // หน้า NOVA: 3 บรรทัด แปลสด / สนทนาปรึกษาปัญหาชีวิต / สนทนาธรรมะ เรียงเป็นคอลัมน์
-  const NOVA_MODES = ["interpret", "counsel", "dhamma"];
+  const NOVA_MODES = ["counsel", "dhamma", "interpret", "search"];
   const startHost = startBtns[0].parentElement;
-  startHost.style.flexDirection = "column";
-  startHost.style.gap = "8px";
   for (const m of NOVA_MODES) startHost.appendChild(startBtns.find((b) => b.dataset.mode === m));
   startBtns.forEach((b) => {
     b.hidden = !NOVA_MODES.includes(b.dataset.mode);
     b.style.flex = "none";
   });
-  startBtns.find((b) => b.dataset.mode === "counsel").dataset.t = "novaCounsel";
-  startBtns.find((b) => b.dataset.mode === "dhamma").dataset.t = "novaDhamma";
+  startBtns.find((b) => b.dataset.mode === "counsel").querySelector('.mode-title').dataset.t = "novaCounsel";
+  startBtns.find((b) => b.dataset.mode === "dhamma").querySelector('.mode-title').dataset.t = "novaDhamma";
   // หน้า NOVA ไม่มีปุ่ม "ตอบไม่ถูก": รายงานถูกเก็บไว้เฉย ๆ ไม่มีระบบนำไปแก้เอง (เจ้าของให้เอาออก 25 พ.ย. 2569)
   for (const el of [$("wrong"), $("wrongFile"), document.querySelector('label[for="wrongFile"]')]) el.hidden = true;
   $("plus").hidden = false; // ปุ่ม + แนบไฟล์หรือลิงก์ (แบบ NOVA บน PC)
   orbEl.hidden = false;
   orbEl.className = "idle";
+} else {
+  for (const el of [$("wrong"), $("wrongFile"), document.querySelector('label[for="wrongFile"]'), $("crisisHint")]) el.hidden = false;
 }
 
 // ภาษาสนทนาที่เลือก -> ส่งให้เซิร์ฟเวอร์ (Gemini และ Haiku ตอบภาษานั้น) และเลือกตัวหนังสือบนหน้า: ไทย = ไทย, อื่น ๆ = อังกฤษ
 // ครั้งแรกดูจากภาษาของเครื่อง: เครื่องภาษาไทย = ไทย, ภาษาที่มีในรายการ = ภาษานั้น, นอกนั้น = อัตโนมัติ
 const deviceLang = (navigator.language || "").slice(0, 2).toLowerCase();
 let ui = "th";
+let pwaUI = null;
+let autoUi = deviceLang;
+let selectedMode = "counsel";
+let inputKind = "text";
+let pendingText = "";
+let starting = false;
+let sessionReady = false;
+let controlsReady = false;
 const t = (key, ...args) => {
-  const v = TEXT[ui][key] ?? TEXT.th[key];
+  const v = TEXT[ui]?.[key] ?? TEXT.en[key] ?? TEXT.th[key];
   return typeof v === "function" ? v(...args) : v;
 };
 const modeName = (mode) => t({ nova: "novaMode", interpret: "interpretMode" }[mode] || mode);
 function applyTexts() {
-  ui = langSel.value === "th" || (langSel.value === "auto" && deviceLang === "th") ? "th" : "en";
+  const selected = langSel.value === "auto" ? autoUi : langSel.value;
+  ui = TEXT[selected] ? selected : "en";
   document.documentElement.lang = ui;
+  $("appManifest").href = IS_NOVA && ui === "th" ? "/manifest-thai.webmanifest" : "/manifest.json";
   document.querySelectorAll("[data-t]").forEach((el) => (el.textContent = t(el.dataset.t)));
+  greetingMarquee.refresh(ui === "th");
   document.querySelectorAll("[data-tp]").forEach((el) => (el.placeholder = t(el.dataset.tp)));
   document.querySelectorAll("[data-tl]").forEach((el) => (el.label = t(el.dataset.tl)));
-  document.title = IS_NOVA ? "NOVA" : t("title");
+  document.querySelectorAll("[data-ta]").forEach((el) => el.setAttribute("aria-label", t(el.dataset.ta)));
+  if (controlsReady) { syncLanguageVoice(); refreshCommunication(); }
+  $("plus").setAttribute("aria-label", t("attachFile"));
+  document.title = IS_NOVA && ui === "th" ? "JARVIS NOVA ไทย" : IS_NOVA ? "NOVA WEB" : t("title");
   if (IS_NOVA) {
-    $("title").textContent = "NOVA";
+    $("title").textContent = ["hi", "th"].includes(ui) ? "JARVIS NOVA" : "NOVA";
     $("tokenLabel").textContent = t("ownerCode");
     $("crisisHint").hidden = true; // หน้า NOVA ไม่แสดงบรรทัดเบอร์ฉุกเฉินท้ายหน้า (เจ้าของเลือก 26 พ.ย. 2569) หน้าปรึกษาทั่วไปยังแสดงอยู่
   }
-  if (!ws) statusEl.textContent = t("notConnected");
+  if (!ws) statusEl.textContent = (navigator.onLine ? "" : t("pwaOffline"));
+  $("offlineNotice").hidden = navigator.onLine;
+  pwaUI?.refresh();
+  document.querySelector('meta[name="theme-color"]').content = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim();
+}
+function followSpokenLanguage(text) {
+  if (langSel.value !== "auto" || curMode === "interpret") return;
+  const detected = detectLanguage(text, ui);
+  const next = TEXT[detected] ? detected : "en";
+  if (next !== ui) {
+    autoUi = next;
+    applyTexts();
+    resetQuick();
+  }
 }
 langSel.onchange = () => {
   try {
@@ -81,13 +115,20 @@ let nextTime = 0;
 let sources = [];
 
 // บันทึกคำตอบลงมือถือ: เก็บเสียง (base64 PCM 24kHz) ข้อความ และที่มาของแต่ละคำตอบไว้ในหน้านี้เท่านั้น ไม่ส่งไปเซิร์ฟเวอร์
-const newReply = (question = "") => ({ question, answer: "", sources: [], pcm: [] });
+const newReply = (question = "") => ({ question, answer: "", textParts: [], sources: [], pcm: [] });
 let curReply = newReply();
 let lastReply = null;
 const hasContent = (r) => !!r && (r.answer.trim() !== "" || r.pcm.length > 0);
 function startReply(question) {
   if (hasContent(curReply)) lastReply = curReply;
   curReply = newReply(question);
+}
+function appendAnswer(text, restore = false) {
+  const last = curReply.textParts.at(-1);
+  if (restore && last?.restore) last.text += text;
+  else curReply.textParts.push({ text, restore });
+  curReply.answer = curReply.textParts.map((p) => p.restore ? unsay(p.text) : p.text).join("");
+  $("saveReply").disabled = !hasContent(curReply);
 }
 
 const readStore = (key) => {
@@ -99,7 +140,8 @@ const readStore = (key) => {
 };
 const hasLang = (code) => [...langSel.options].some((o) => o.value === code);
 const savedLang = readStore(KEYS.lang);
-langSel.value = hasLang(savedLang) ? savedLang : hasLang(deviceLang) ? deviceLang : "auto";
+const urlLang = new URLSearchParams(location.search).get("lang");
+langSel.value = hasLang(urlLang) ? urlLang : hasLang(savedLang) ? savedLang : hasLang(deviceLang) ? deviceLang : "auto";
 applyTexts();
 // แปลสด: สองช่องภาษาใช้รายการเดียวกับช่องภาษาด้านบน (ไม่มี อัตโนมัติ) ค่าเริ่มต้น ไทย ⇄ อังกฤษ
 const pairSels = [$("langA"), $("langB")];
@@ -108,6 +150,11 @@ pairSels.forEach((sel, i) => {
   const saved = readStore(i ? KEYS.langB : KEYS.langA);
   sel.value = hasLang(saved) && saved !== "auto" ? saved : i ? "en" : "th";
 });
+// ลิงก์จากริชเมนู LINE: /?mode=counsel | dhamma | interpret เหลือปุ่มของโหมดนั้นปุ่มเดียว (รหัสเชิญไม่ใส่ทาง URL)
+// ทุกโหมดที่มีปุ่มบนหน้า (รวมโหมดที่เพิ่มทีหลัง) มีลิงก์ของตัวเองให้ริชเมนูใช้ทันที: /?mode=<data-mode> (docs/line-richmenu-links.md)
+const DEEP_MODES = startBtns.map((b) => b.dataset.mode).filter((m) => m !== "nova");
+const deepMode = new URLSearchParams(location.search).get("mode");
+if (!IS_NOVA && DEEP_MODES.includes(deepMode)) startBtns.forEach((b) => (b.hidden = b.dataset.mode !== deepMode));
 tokenIn.value = readStore(KEYS.token) || "";
 const savedVoice = readStore(KEYS.voice);
 
@@ -132,6 +179,113 @@ voiceSel.addEventListener("change", updateSpeed);
 if (/^[1-5]$/.test(readStore(KEYS.length) || "")) $("length").value = readStore(KEYS.length);
 voiceSel.value = savedVoice || (IS_NOVA ? "Charon" : "Kore");
 updateSpeed();
+
+function syncLanguageVoice() {
+  // Paxa supports Thai, English and Mandarin. Other languages keep multilingual voices.
+  const supported = ["th", "en", "zh"].includes(ui);
+  const paxa = voiceSel.querySelector('optgroup[data-tl="paxaGroup"]');
+  if (paxa) {
+    paxa.hidden = !supported;
+    for (const option of paxa.querySelectorAll("option")) option.disabled = !supported;
+    if (!supported && paxa.querySelector(`option[value="${CSS.escape(voiceSel.value)}"]`)) voiceSel.value = "Charon";
+  }
+  updateSpeed();
+}
+
+function refreshCommunication() {
+  $("textMode").disabled = $("voiceMode").disabled = starting || (!!ws && !sessionReady);
+  $("textMode").setAttribute("aria-pressed", String(inputKind === "text"));
+  $("voiceMode").setAttribute("aria-pressed", String(inputKind === "voice"));
+  $("voiceStart").hidden = inputKind !== "voice";
+  $("voiceStart").disabled = starting || (!!ws && !sessionReady);
+  $("voiceStart").dataset.listening = String(!!micStream);
+  $("voiceStart").textContent = t(micStream ? "voicePause" : sessionReady ? "voiceResume" : "voiceStart");
+  for (const button of startBtns) {
+    button.classList.toggle("active", button.dataset.mode === selectedMode);
+    button.setAttribute("aria-pressed", String(button.dataset.mode === selectedMode));
+  }
+}
+
+async function ensurePlayback() {
+  if (!playCtx) {
+    playCtx = new AudioContext({ sampleRate: 24000 });
+    playOut = playCtx.createGain();
+    playOut.gain.value = 2.5;
+    const comp = playCtx.createDynamicsCompressor();
+    Object.assign(comp.threshold, { value: -6 });
+    comp.knee.value = 6; comp.ratio.value = 12; comp.attack.value = 0.003; comp.release.value = 0.2;
+    playOut.connect(comp); comp.connect(playCtx.destination);
+  }
+  await playCtx.resume();
+}
+
+async function chooseInput(kind) {
+  inputKind = kind;
+  $("replyAudio").checked = kind === "voice";
+  if (kind === "text") { stopMic(); watchTalk(false); stopPlayback(true); }
+  else if (sessionReady) {
+    try { await ensurePlayback(); } catch (e) { $("replyAudio").checked = false; addLine("sys", micHelp(e)); }
+  }
+  refreshCommunication();
+  if (kind === "text") textIn.focus();
+}
+$("textMode").onclick = () => chooseInput("text");
+$("voiceMode").onclick = () => chooseInput("voice");
+$("voiceStart").onclick = async () => {
+  if (starting) return;
+  if (!ws) return start(selectedMode, { microphone: true });
+  if (!sessionReady) return;
+  if (micStream) { stopMic(); watchTalk(false); refreshCommunication(); return; }
+  $("voiceStart").disabled = true;
+  try {
+    await ensurePlayback();
+    if (await askMic()) { startMic(); watchTalk(true); }
+  } catch (e) { addLine("sys", micHelp(e)); }
+  refreshCommunication();
+};
+$("replyAudio").onchange = async () => {
+  if (!$("replyAudio").checked) { stopPlayback(true); return; }
+  try { await ensurePlayback(); } catch (e) { $("replyAudio").checked = false; addLine("sys", micHelp(e)); }
+};
+$("fontSize").value = readStore("novaFontSize") || "normal";
+$("showArtwork").checked = readStore("novaArtwork") !== "off";
+function applyAppearance() {
+  document.body.dataset.font = $("fontSize").value;
+  document.body.dataset.artwork = $("showArtwork").checked ? "on" : "off";
+  try { localStorage.setItem("novaFontSize", $("fontSize").value); localStorage.setItem("novaArtwork", document.body.dataset.artwork); } catch {}
+}
+$("fontSize").onchange = $("showArtwork").onchange = applyAppearance;
+document.querySelector(".settings-link").onclick = () => { $("settingsPanel").open = true; };
+const settingsDialog = $("settingsDialog");
+const conversationDialog = $("conversationPanel");
+function openSettings() {
+  if (conversationDialog.open) conversationDialog.close();
+  $("settingsPanel").open = true;
+  if (!settingsDialog.open) settingsDialog.showModal();
+}
+function openConversation(voice = false) {
+  if (settingsDialog.open) settingsDialog.close();
+  if (voice) chooseInput("voice");
+  if (!conversationDialog.open) conversationDialog.showModal();
+  if (voice) $("voiceStart").focus();
+}
+document.querySelector(".settings-link").onclick = openSettings;
+$("settingsButton").onclick = openSettings;
+$("conversationButton").onclick = () => openConversation();
+$("novaVoice").onclick = () => openConversation(true);
+$("settingsPanel").addEventListener("toggle", () => {
+  if (!$("settingsPanel").open) return;
+  if (!settingsDialog.open) openSettings();
+  if ($("accessPanel").open) tokenIn.focus();
+});
+settingsDialog.addEventListener("close", () => { $("settingsPanel").open = false; });
+document.querySelectorAll("[data-close]").forEach((button) => {
+  button.onclick = () => $(button.dataset.close).close();
+});
+$("voiceStart").addEventListener("click", () => { if (conversationDialog.open) conversationDialog.close(); });
+applyAppearance();
+controlsReady = true;
+syncLanguageVoice(); refreshCommunication();
 
 // หน้า NOVA: ยืนยันและแยกผู้พูด (เจ้าของสั่ง 30 พ.ย. 2569) จำเสียงคนละชื่อ ติ๊ก "เฉพาะคนที่จำ" แล้วเซิร์ฟเวอร์
 // ตรวจลายเสียงต้นประโยคก่อนส่งให้ NOVA (voiceprints.mjs) เสียงทีวี คนแปลกหน้า เสียง NOVA เอง ไม่ถูกส่ง
@@ -185,7 +339,7 @@ $("voiceEnroll").onclick = async () => {
   ctx.close();
   enrolling = false;
   $("voiceEnroll").disabled = false;
-  statusEl.textContent = ws ? "" : t("notConnected");
+  statusEl.textContent = ws || navigator.onLine ? "" : t("pwaOffline");
   const all = new Float32Array(parts.reduce((n, p) => n + p.length, 0));
   let at = 0;
   for (const p of parts) {
@@ -217,7 +371,8 @@ let pendingWho = ""; // ชื่อคนพูด (จากลายเสี
 // เสียง Paxa Labs แสดงเฉพาะเมื่อเซิร์ฟเวอร์มี key
 fetch("/config.json")
   .then((r) => r.json())
-  .then(({ paxaVoices, elevenVoices, elevenEar }) => {
+  .then(({ paxaVoices, elevenVoices, elevenEar, pronounce }) => {
+    unsay = makeUnsay(pronounce);
     const addGroup = (key, voices) => {
       const ids = Object.keys(voices || {});
       if (!ids.length) return;
@@ -230,6 +385,7 @@ fetch("/config.json")
     };
     addGroup("paxaGroup", paxaVoices);
     addGroup("elevenGroup", elevenVoices);
+    syncLanguageVoice();
     updateSpeed(); // เสียงที่บันทึกไว้อาจเป็น Paxa/ElevenLabs ที่เพิ่งโหลดมา
     if (elevenEar) {
       $("earBox").hidden = false;
@@ -238,13 +394,14 @@ fetch("/config.json")
   })
   .catch(() => {});
 
-function addLine(kind, text) {
+function addLine(kind, text, restore = false) {
   // คำถอดเสียงมาทีละไม่กี่คำ: ต่อท้ายกล่องเดิมของผู้พูดคนเดียวกัน ไม่แตกเป็นกล่องละคำ
   const last = logEl.lastElementChild;
-  if ((kind === "bot" || kind === "user") && last?.className === kind) {
+  if ((kind === "bot" || kind === "user") && last?.className === kind && last.dataset.restore === String(restore)) {
     // รหัสอ้างอิงอาจมาแยกเป็นสองท่อน ("[P1," + " P5]") จึงลบหลังต่อข้อความแล้ว
     // คำถอดเสียงจีน/ญี่ปุ่นมาเป็นท่อนพร้อมช่องว่างแทรก ("很高 兴认识") ลบช่องว่างระหว่างอักษรจีน/ญี่ปุ่น
-    last.textContent = (last.textContent + text)
+    last._rawText += text;
+    last.textContent = (restore ? unsay(last._rawText) : last._rawText)
       .replace(/\s*\[[^\]]*?\b[SP]\d+[^\]]*\]/g, "")
       .replace(/([぀-ヿ㐀-鿿])\s+(?=[぀-ヿ㐀-鿿])/g, "$1");
     logEl.scrollTop = logEl.scrollHeight;
@@ -252,7 +409,9 @@ function addLine(kind, text) {
   }
   const p = document.createElement("p");
   p.className = kind;
-  p.textContent = text;
+  p.dataset.restore = String(restore);
+  p._rawText = String(text);
+  p.textContent = restore ? unsay(text) : text;
   logEl.appendChild(p);
   logEl.scrollTop = logEl.scrollHeight;
 }
@@ -299,7 +458,7 @@ function downsample(input, inRate, outRate) {
 
 // คืนเวลาที่ชิ้นนี้เริ่มเล่น (ใช้ให้ข้อความขึ้นพร้อมเสียง)
 function playChunk(b64) {
-  if (!playCtx) return 0;
+  if (!playCtx || !$("replyAudio").checked) { lastAudioStart = 0; return 0; }
   const f32 = pcm16ToFloat32(b64ToBytes(b64));
   const buf = playCtx.createBuffer(1, f32.length, 24000);
   buf.copyToChannel(f32, 0);
@@ -338,17 +497,18 @@ function watchTalk(on) {
 // แสดงข้อความตอนที่เสียงช่วงนั้นเริ่มเล่น ไม่ใช่ตอนที่ข้อความมาถึง
 let lastAudioStart = 0;
 let textTimers = [];
-function showAt(kind, text, when) {
+function showAt(kind, text, when, restore = false) {
   const delay = playCtx ? Math.max(0, when - playCtx.currentTime) * 1000 : 0;
-  if (delay < 30) return addLine(kind, text);
-  const id = setTimeout(() => {
-    textTimers = textTimers.filter((x) => x !== id);
-    addLine(kind, text);
+  if (delay < 30) return addLine(kind, text, restore);
+  const timer = { render: () => addLine(kind, text, restore) };
+  timer.id = setTimeout(() => {
+    textTimers = textTimers.filter((x) => x !== timer);
+    timer.render();
   }, delay);
-  textTimers.push(id);
+  textTimers.push(timer);
 }
 
-function stopPlayback() {
+function stopPlayback(flushText = false) {
   for (const s of sources) {
     try {
       s.stop();
@@ -356,7 +516,7 @@ function stopPlayback() {
   }
   sources = [];
   nextTime = 0;
-  textTimers.forEach(clearTimeout); // เสียงที่ยังไม่ได้เล่นถูกตัดทิ้ง ข้อความของช่วงนั้นก็ไม่ต้องขึ้น
+  for (const timer of textTimers) { clearTimeout(timer.id); if (flushText) timer.render(); }
   textTimers = [];
 }
 
@@ -484,15 +644,20 @@ function handle(msg) {
   touch(); // มีอะไรเข้ามาจากเซิร์ฟเวอร์ = ยังคุยกันอยู่
   switch (msg.type) {
     case "ready":
+      sessionReady = true;
+      document.body.dataset.connected = "true";
       statusEl.textContent = `${modeName(msg.mode)} · ${voiceSel.selectedOptions[0]?.text || msg.voice} · ${t("ready")}`;
       if (micStream && !proc) startMic(); // ต่อใหม่หลังหลุด: ไมค์ทำงานอยู่แล้ว ไม่ต้องต่อซ้ำ
       if (micStream) watchTalk(true);
+      refreshCommunication();
+      if (pendingText) { const text = pendingText; pendingText = ""; transmitText(text); }
       break;
     case "reconnecting":
       statusEl.textContent = t("reconnecting");
       break;
     case "audio":
       curReply.pcm.push(msg.data);
+      $("saveReply").disabled = false;
       playChunk(msg.data);
       break;
     case "interrupted":
@@ -508,21 +673,25 @@ function handle(msg) {
       }
       break;
     case "user_text":
+      followSpokenLanguage(msg.text);
       startReply(msg.text);
-      addLine("user", pendingWho ? `${pendingWho}: ${msg.text}` : msg.text);
+      if (pendingWho || logEl.lastElementChild?.className !== "me" || logEl.lastElementChild.textContent !== msg.text) {
+        addLine("user", pendingWho ? `${pendingWho}: ${msg.text}` : msg.text);
+      }
       pendingWho = "";
       break;
     case "bot_text":
       // เสียง Gemini: คำถอดเสียงมาพร้อมเสียงชิ้นล่าสุด ขึ้นข้อความตอนชิ้นนั้นเล่น
-      curReply.answer += msg.text || "";
-      showAt("bot", msg.text, lastAudioStart);
+      appendAnswer(msg.text || "", msg.restore !== false);
+      showAt("bot", msg.text, lastAudioStart, msg.restore !== false);
       break;
     case "speech": {
       // เสียง Paxa: ข้อความหนึ่งช่วงคู่กับเสียงของช่วงนั้น
       curReply.pcm.push(...(msg.chunks || []));
-      curReply.answer += (curReply.answer ? " " : "") + (msg.text || "");
+      const displayText = (curReply.answer ? " " : "") + (msg.text || "");
+      appendAnswer(displayText, msg.restore === true);
       const starts = (msg.chunks || []).map(playChunk);
-      showAt("bot", msg.text, starts.length ? starts[0] : 0);
+      showAt("bot", displayText, starts.length ? starts[0] : 0, msg.restore === true);
       break;
     }
     case "crisis":
@@ -553,11 +722,22 @@ function handle(msg) {
   }
 }
 
-async function start(mode) {
+async function start(mode, { microphone = false } = {}) {
+  if (starting || ws) return false;
+  if (!navigator.onLine) {
+    statusEl.textContent = t("pwaOffline");
+    return false;
+  }
   const token = tokenIn.value.trim();
-  if (!token) return addLine("sys", t(IS_NOVA ? "needOwner" : "needToken"));
+  if (!token) {
+    $("settingsPanel").open = true;
+    $("accessPanel").open = true;
+    tokenIn.focus();
+    statusEl.textContent = t(IS_NOVA ? "needOwner" : "needToken");
+    return false;
+  }
   const [langA, langB] = pairSels.map((s) => s.value);
-  if (mode === "interpret" && langA === langB) return addLine("sys", t("sameLang"));
+  if (mode === "interpret" && langA === langB) { $("settingsPanel").open = true; $("pairPanel").open = true; addLine("sys", t("sameLang")); return false; }
   try {
     localStorage.setItem(KEYS.langA, langA);
     localStorage.setItem(KEYS.langB, langB);
@@ -568,21 +748,16 @@ async function start(mode) {
   } catch {}
 
   // ปลดล็อกเสียงเล่นและขอไมค์ต้องเกิดจากการกดปุ่ม (ข้อกำหนดของ iOS และเบราว์เซอร์มือถือ)
-  playCtx = new AudioContext({ sampleRate: 24000 });
-  await playCtx.resume();
-  // เสียงตอบบนมือถือเบามาก: ขยายด้วย gain แล้วให้ compressor กันเสียงแตก
-  playOut = playCtx.createGain();
-  playOut.gain.value = 2.5;
-  const comp = playCtx.createDynamicsCompressor();
-  comp.threshold.value = -6;
-  comp.knee.value = 6;
-  comp.ratio.value = 12;
-  comp.attack.value = 0.003;
-  comp.release.value = 0.2;
-  playOut.connect(comp);
-  comp.connect(playCtx.destination);
+  starting = true;
   startBtns.forEach((b) => (b.disabled = true));
-  await askMic(); // ไม่ได้ไมค์ก็ยังคุยด้วยการพิมพ์ได้
+  refreshCommunication();
+  try {
+    if (microphone || $("replyAudio").checked) await ensurePlayback();
+    if (microphone) await askMic();
+  } catch (e) {
+    addLine("sys", micHelp(e));
+    starting = false; stop(); return false;
+  }
 
   voiceSel.disabled = true; // เสียงตั้งตอนเริ่มเท่านั้น ล็อกไว้ให้สิ่งที่เห็นตรงกับเสียงที่ได้ยิน
   $("ear").disabled = true;
@@ -594,6 +769,7 @@ async function start(mode) {
   addLine("sys", t("started", modeName(mode)));
   if (mode === "interpret") addLine("sys", t("interpretHow", ...pairSels.map((s) => s.selectedOptions[0].text)));
   curMode = mode;
+  startBtns.forEach(b => b.classList.toggle('active', b.dataset.mode === mode));
   // แปลสด: ซ่อนคำถามตัวอย่างและคำถามต่อ ไม่งั้นคำถามธรรมะที่กดจะถูกแปลทั้งหมด
   quickRow.hidden = !IS_NOVA || mode === "interpret";
   const scheme = location.protocol === "https:" ? "wss" : "ws";
@@ -606,15 +782,27 @@ async function start(mode) {
   ws.onopen = () => ws.send(JSON.stringify({ type: "auth", token, mode, voice: voiceSel.value, ear, length, lang, langA, langB, speed, speakerCheck }));
   updateSpeed(); // ws มีแล้ว: ล็อกแถบความเร็วระหว่างคุย
   ws.onmessage = (e) => handle(JSON.parse(e.data));
-  ws.onclose = () => stop();
+  const socket = ws;
+  ws.onclose = () => { if (ws === socket) stop(); };
   Object.assign(gate, { lead: [], lastVoice: -Infinity, lastSent: -Infinity, wasTalking: false });
   // แปลสด: เงียบ 0.5 วินาที = พูดจบ แปลทันที (โหมดอื่นรอ 1.2 วินาทีให้ VAD ของ Google เห็นว่าเงียบ)
   GATE.tailS = mode === "interpret" ? 0.5 : 1.2;
   touch();
   idleTimer = setInterval(checkIdle, 5000);
+  starting = false;
+  refreshCommunication();
+  return true;
 }
 
-startBtns.forEach((b) => (b.onclick = () => start(b.dataset.mode)));
+startBtns.forEach((b) => (b.onclick = () => {
+  selectedMode = b.dataset.mode;
+  quickRow.hidden = !IS_NOVA || selectedMode === "interpret";
+  refreshCommunication();
+  if (conversationDialog.open) conversationDialog.close();
+  textIn.focus();
+}));
+if (!IS_NOVA && DEEP_MODES.includes(deepMode)) selectedMode = deepMode;
+refreshCommunication();
 
 // เตือนก่อนกดเริ่ม: เปิดในแอปอื่น หรือเคยปฏิเสธสิทธิ์ไมค์ไว้
 if (IN_APP) addLine("sys", micHelp());
@@ -626,10 +814,12 @@ navigator.permissions
   .catch(() => {});
 
 function stop() {
+  starting = false; sessionReady = false; pendingText = "";
+  document.body.dataset.connected = "false";
+  startBtns.forEach(b => b.classList.remove('active'));
   clearInterval(idleTimer);
-  ws?.close();
-  ws = null;
-  quickRow.hidden = !IS_NOVA; // จบแล้ว คำถามตัวอย่างกลับมา (เฉพาะหน้า NOVA)
+  const socket = ws; ws = null; socket?.close();
+  quickRow.hidden = !IS_NOVA || selectedMode === "interpret";
   stopMic();
   stopPlayback();
   playCtx?.close();
@@ -644,20 +834,31 @@ function stop() {
   pairSels.forEach((s) => (s.disabled = false));
   updateSpeed();
   stopBtn.disabled = true;
-  statusEl.textContent = t("notConnected");
+  statusEl.textContent = (navigator.onLine ? "" : t("pwaOffline"));
+  refreshCommunication();
 }
 
 stopBtn.onclick = stop;
 
-$("form").onsubmit = (e) => {
-  e.preventDefault();
-  const text = textIn.value.trim();
-  if (!text || !ws || ws.readyState !== WebSocket.OPEN) return;
+function transmitText(text) {
+  if (!ws || !sessionReady || ws.readyState !== WebSocket.OPEN) return;
+  followSpokenLanguage(text);
   ws.send(JSON.stringify({ type: "text", text }));
   addLine("me", text);
   touch();
-  textIn.value = "";
+  if (textIn.value.trim() === text) textIn.value = "";
   suggestFollowups(text);
+}
+async function sendText(text) {
+  if (!text || starting || pendingText || (ws && !sessionReady)) return;
+  if (sessionReady) return transmitText(text);
+  followSpokenLanguage(text);
+  pendingText = text;
+  if (!await start(selectedMode)) pendingText = "";
+}
+$("form").onsubmit = (e) => {
+  e.preventDefault();
+  sendText(textIn.value.trim());
 };
 
 // คำถามเริ่มต้น 3 ข้อ แล้วเปลี่ยนเป็นคำถามต่อเนื่องหลังถามแต่ละข้อ (เฉพาะหน้า NOVA)
@@ -689,7 +890,7 @@ const isQuestion = (text) => (String(text).replace(/\[[^\]]*\]/g, "").match(/[\p
 // คำถามต่อเนื่องเป็นภาษาที่เลือก (อัตโนมัติ = ภาษาหน้าจอ) ไม่ตามภาษาของคำถาม
 // (28 พ.ย. 2569 NOVA บน PC ถอด "ครับ" เป็น "はい 。" แล้วปุ่มกลายเป็นภาษาญี่ปุ่น)
 const followupLang = () =>
-  langSel.value === "auto" ? (ui === "th" ? "Thai" : "English") : langSel.selectedOptions[0]?.textContent || "Thai";
+  langSel.value === "auto" ? ui : langSel.value;
 // ขอ Haiku เสนอ 3 คำถามที่หัวข้อใกล้เคียงกับคำถามนี้ (ใช้รหัสเจ้าของเหมือนหน้า NOVA)
 async function suggestFollowups(question) {
   if (!isQuestion(question)) return;
@@ -710,11 +911,9 @@ async function suggestFollowups(question) {
 quickBtns.forEach((b) => (b.onclick = () => {
   const text = b.textContent;
   if (!text) return;
-  if (!ws || ws.readyState !== WebSocket.OPEN) return addLine("sys", t("startFirst"));
-  ws.send(JSON.stringify({ type: "text", text }));
-  addLine("me", text);
-  touch();
-  suggestFollowups(text);
+  textIn.value = text;
+  if (conversationDialog.open) conversationDialog.close();
+  sendText(text);
 }));
 langSel.addEventListener("change", resetQuick);
 resetQuick();
@@ -944,11 +1143,22 @@ async function saveLatestReply() {
 }
 $("saveReply").onclick = saveLatestReply;
 
+pwaUI = setupPwa({
+  button: $("installApp"), panel: $("pwaInstall"), help: $("pwaHelp"), getText: t,
+  enabled: () => IS_NOVA && ui === "th" && window.isSecureContext,
+});
+for (const event of ["online", "offline"]) window.addEventListener(event, () => {
+  $("offlineNotice").hidden = navigator.onLine;
+  if (!ws) statusEl.textContent = (navigator.onLine ? "" : t("pwaOffline"));
+});
+
 if ("serviceWorker" in navigator) {
   // service worker ตัวใหม่เข้าคุมหน้าแล้ว (หลังอัปเดต) โหลดหน้าใหม่ครั้งเดียว จะได้ไม่ค้างหน้าเก่า
   const hadController = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.addEventListener("controllerchange", () => {
     if (hadController && !ws) location.reload();
   });
-  navigator.serviceWorker.register("/sw.js");
+  navigator.serviceWorker.register("/sw.js").then(() => navigator.serviceWorker.ready).then(() => {
+    document.body.dataset.pwaReady = "true";
+  }).catch(() => { document.body.dataset.pwaReady = "false"; });
 }

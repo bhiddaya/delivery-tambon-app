@@ -1,91 +1,19 @@
 <!doctype html>
-<html lang="th">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#2f5d50">
-  <meta name="apple-mobile-web-app-capable" content="yes">
-  <title>ที่ปรึกษา</title>
-  <link rel="manifest" href="/manifest.json">
-  <link rel="icon" href="/icon.svg" type="image/svg+xml">
-  <style>
-    :root { --fg:#1d1d1b; --muted:#6b6a64; --bg:#faf9f5; --card:#ffffff; --line:#e4e2da; --accent:#2f5d50; --crisis:#9a3412; }
-    @media (prefers-color-scheme: dark) {
-      :root:not([data-theme="light"]) { --fg:#ecebe6; --muted:#a3a198; --bg:#1b1c1a; --card:#252623; --line:#3a3b37; --accent:#7fb8a5; --crisis:#fdba74; }
-    }
-    :root[data-theme="dark"] { --fg:#ecebe6; --muted:#a3a198; --bg:#1b1c1a; --card:#252623; --line:#3a3b37; --accent:#7fb8a5; --crisis:#fdba74; }
-    * { box-sizing: border-box; }
-    body { margin:0; background:var(--bg); color:var(--fg); font-family: system-ui, "Sarabun", "Noto Sans Thai", sans-serif; font-size:16px; line-height:1.6; }
-    main { max-width:560px; margin:0 auto; padding:16px; display:flex; flex-direction:column; gap:12px; min-height:100vh; }
-    h1 { font-size:22px; font-weight:500; margin:8px 0 0; }
-    .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:12px; }
-    label { display:block; font-size:13px; color:var(--muted); margin-bottom:4px; }
-    input, select, textarea { width:100%; font:inherit; color:var(--fg); background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:10px; }
-    .row { display:flex; gap:8px; }
-    .row > * { flex:1; }
-    button { font:inherit; border:0; border-radius:8px; padding:12px 14px; background:var(--accent); color:#fff; cursor:pointer; }
-    button.secondary { background:transparent; color:var(--fg); border:1px solid var(--line); }
-    button:disabled { opacity:.5; cursor:default; }
-    #status { font-size:14px; color:var(--muted); }
-    #talk { font-size:16px; color:var(--accent); margin:4px 0 0; min-height:1.6em; }
-    [hidden] { display:none !important; }
-    /* วงกลม NOVA: ขยายตามเสียงไมค์ตอนฟัง เต้นเป็นจังหวะตอนพูด */
-    #orb { width:120px; height:120px; margin:8px auto 0; border-radius:50%;
-      background:radial-gradient(circle at 35% 35%, #9fe3d0, var(--accent) 60%, #1f3f37);
-      box-shadow:0 0 calc(12px + var(--lvl, 0) * 60px) color-mix(in srgb, var(--accent) 70%, transparent);
-      transform:scale(calc(0.85 + var(--lvl, 0) * 0.35)); transition:transform .08s linear, box-shadow .08s linear; }
-    #orb.idle { opacity:.45; }
-    #orb.speaking { animation:pulse 1.1s ease-in-out infinite; }
-    @keyframes pulse { 50% { transform:scale(1.12); } }
-    @media (prefers-reduced-motion: reduce) { #orb, #orb.speaking { animation:none; transition:none; } }
-    #log { display:flex; flex-direction:column; gap:8px; min-height:160px; max-height:52vh; overflow-y:auto; }
-    #log p { margin:0; padding:8px 10px; border-radius:10px; max-width:88%; white-space:pre-wrap; }
-    #log .bot { background:var(--bg); border:1px solid var(--line); align-self:flex-start; }
-    #log .user, #log .me { background:var(--accent); color:#fff; align-self:flex-end; }
-    #log .crisis { background:transparent; border:1px solid var(--crisis); color:var(--crisis); align-self:stretch; max-width:100%; }
-    #log .sys { color:var(--muted); font-size:14px; align-self:center; }
-    #log .src { color:var(--muted); font-size:13px; align-self:stretch; max-width:100%; border-left:3px solid var(--line); border-radius:0; }
-    .hint { font-size:13px; color:var(--muted); margin:0; }
-  </style>
-</head>
-<body>
-<main>
-  <!-- เปิดจากแอป LINE/Facebook: ไมค์ใช้ไม่ได้ ให้กดเปิดในเบราว์เซอร์ (app.js ซ่อนไว้เมื่อเปิดในเบราว์เซอร์ปกติ) -->
-  <div id="lineBanner" class="card" hidden>
-    <p class="hint" data-t="lineBanner"></p>
-    <div style="height:8px"></div>
-    <button id="lineOpen" type="button" data-t="lineOpen"></button>
-    <p class="hint" id="lineIos" data-t="lineIos" hidden></p>
-  </div>
-  <h1 id="title" data-t="title">ที่ปรึกษา</h1>
-
-  <div id="orb" hidden aria-hidden="true"></div>
-
-  <section class="card">
-    <!-- ภาษาสนทนา: ตัวหนังสือบนหน้าเป็นไทยเมื่อเลือกไทย ภาษาอื่นเป็นอังกฤษ ป้ายนี้คงสองภาษาให้ทุกคนหาเจอ -->
-    <label for="lang">ภาษา · Language</label>
-    <select id="lang">
+<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"><meta name="theme-color" content="#21634f"><meta name="apple-mobile-web-app-capable" content="yes"><title>NOVA WEB</title><link id="appManifest" rel="manifest" href="/manifest-thai.webmanifest"><link rel="apple-touch-icon" href="/assets/pwa/jarvis-nova-180.png"><meta name="apple-mobile-web-app-title" content="JARVIS NOVA"><link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="stylesheet" href="/nova.css"><link rel="stylesheet" href="/india.css"><link rel="stylesheet" href="/thai.css"></head>
+<body class="sketch-layout"><main>
+<div id="lineBanner" hidden><p class="hint" data-t="lineBanner"></p><button id="lineOpen" type="button" data-t="lineOpen"></button><p id="lineIos" class="hint" data-t="lineIos" hidden></p></div>
+<header class="topbar" hidden><div class="brand" hidden aria-hidden="true"><span class="brand-emblem"><img class="jarvis-brand-mark" src="/assets/jarvis-nova.svg" alt=""><svg viewBox="0 0 28 28" fill="none" aria-hidden="true"><path d="M6 21V7l16 14V7" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/><circle cx="22" cy="5" r="2" fill="currentColor"/></svg></span><div><div id="title" class="brand-name">NOVA</div><span class="brand-web" data-t="brandDescriptor"></span></div></div><a class="settings-link" href="#settingsPanel" data-t="customizeTitle"></a></header>
+<p id="offlineNotice" role="status" data-t="pwaOffline" hidden></p><dialog id="pwaHelp"><h2 data-t="pwaHelpTitle"></h2><p></p><button type="button" data-t="pwaClose"></button></dialog><div class="welcome-shell"><section class="hero" aria-labelledby="heroTitle"><div class="hero-copy"><p class="eyebrow" data-t="heroEyebrow" hidden></p><h1 id="heroTitle" data-t="heroTitle"></h1><p class="hero-intro" data-t="heroIntro"></p></div><div class="portrait" aria-hidden="true"><span class="orbit-star">✦</span><div id="orb" class="idle"><div class="mask-shell"></div><div class="mask-face"><i class="mask-eye"></i><i class="mask-eye"></i><span class="mask-smile"></span></div><span class="mask-led"></span></div><div class="portrait-note"><span></span><span></span><span></span><span></span><span></span></div></div></section>
+<nav class="main-choices" aria-label="NOVA" data-ta="mainChoices"><button id="conversationButton" type="button" aria-haspopup="dialog" aria-controls="conversationPanel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path d="M21 11a8 8 0 0 1-8 8H8l-5 3 1-6a8 8 0 1 1 17-5Z"/><path d="M8 10h8M8 14h5"/></svg><span data-t="conversationNav"></span></button><button id="settingsButton" type="button" aria-haspopup="dialog" aria-controls="settingsDialog"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path d="M3 7h18M3 17h18"/><circle cx="9" cy="7" r="3" fill="currentColor" stroke="none"/><circle cx="16" cy="17" r="3" fill="currentColor" stroke="none"/></svg><span data-t="customizeTitle"></span></button></nav><section class="conversation-stage" aria-label="Conversation" data-ta="chatTitle"><div id="log" aria-live="polite" role="log"></div><label for="wrongFile" data-t="wrongFileLabel" hidden></label><input id="wrongFile" type="file" accept="image/png,image/jpeg,image/webp,application/pdf" hidden><button id="wrong" type="button" class="secondary" data-t="wrong" hidden></button><div class="chat-actions"><button id="saveReply" type="button" class="secondary" data-t="saveReply" disabled></button></div></section><div class="dock-status"><div class="status-strip"><div class="connection-info"><span class="connection-indicator" aria-hidden="true"></span><p id="status" role="status"></p></div><button id="stop" class="secondary" type="button" data-t="stop" disabled></button></div><p id="talk" aria-live="polite"></p>
+</div><div class="composer-dock"><div class="nova-trigger-wrap"><button id="novaVoice" class="nova-trigger" type="button" data-ta="novaVoice" aria-haspopup="dialog" aria-controls="conversationPanel"><img src="/assets/jarvis-nova.svg" alt=""><span class="nova-light" aria-hidden="true"></span></button><span class="nova-caption">NOVA</span></div><form id="form" class="composer"><label for="text" class="sr-only" data-t="textPh"></label><input id="text" data-tp="textPh" autocomplete="off" maxlength="1000"><button type="submit" class="send-button"><span data-t="send"></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 5 16 7-16 7 3-7-3-7Zm3 7h13"/></svg></button></form>
+</div></div><dialog id="settingsDialog" class="control-dialog" aria-labelledby="settingsDialogTitle"><header class="dialog-heading"><h2 id="settingsDialogTitle" data-t="customizeTitle"></h2><button type="button" class="dialog-close" data-close="settingsDialog" data-ta="closePanel">×</button></header><details id="settingsPanel" class="main-channel settings-channel"><summary><span class="channel-number">01</span><span class="summary-text"><span class="summary-title" data-t="customizeTitle"></span><span class="summary-hint" data-t="customizeHint"></span></span><span class="chevron" aria-hidden="true"></span></summary><div class="settings-content"><div class="appearance-settings"><div><label for="lang" data-t="languageLabel"></label><div class="language-switch"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg><label for="lang" class="sr-only" data-t="languageLabel"></label><select id="lang">
       <option value="auto" data-t="langAuto">อัตโนมัติ (ตามภาษาที่พูด)</option>
       <option value="th">ไทย (Thai)</option>
       <option value="en">English</option>
       <option value="zh">中文 (Chinese)</option>
-      <option value="ja">日本語 (Japanese)</option>
-      <option value="ko">한국어 (Korean)</option>
-      <option value="lo">ລາວ (Lao)</option>
       <option value="my">မြန်မာ (Burmese)</option>
-      <option value="km">ខ្មែរ (Khmer)</option>
-      <option value="vi">Tiếng Việt (Vietnamese)</option>
       <option value="hi">हिन्दी (Hindi)</option>
-      <option value="de">Deutsch (German)</option>
-      <option value="fr">Français (French)</option>
-      <option value="es">Español (Spanish)</option>
-    </select>
-    <div style="height:10px"></div>
-    <label for="token" id="tokenLabel" data-t="tokenLabel">รหัสเชิญ</label>
-    <input id="token" type="password" autocomplete="off" placeholder="ใส่รหัสที่ได้รับ" data-tp="tokenPh">
-    <div style="height:10px"></div>
-    <label for="voice" data-t="voiceLabel">เสียงตอบ (เลือกก่อนกดเริ่ม ถ้าจะเปลี่ยนให้กด จบ ก่อน)</label>
-    <select id="voice">
+    </select></div></div><div><label for="fontSize" data-t="fontSizeLabel"></label><select id="fontSize"><option value="normal" data-t="fontNormal"></option><option value="large" data-t="fontLarge"></option><option value="larger" data-t="fontLarger"></option></select></div><label class="known-toggle"><input id="showArtwork" type="checkbox" checked><span data-t="showArtwork"></span></label><label class="known-toggle"><input id="replyAudio" type="checkbox"><span data-t="replyAudio"></span></label></div><p class="language-sync hint" data-t="languageSync"></p><div class="utilities"><details id="accessPanel"><summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="9" r="5"/><path d="m12 13 8 8m-4-4 2-2m-5-1 2-2"/></svg><span class="summary-text"><span class="summary-title" data-t="accessTitle"></span><span class="summary-hint" data-t="accessHint"></span></span><span class="chevron" aria-hidden="true"></span></summary><div class="details-body"><label for="token" id="tokenLabel" data-t="tokenLabel"></label><input id="token" type="password" autocomplete="off" data-tp="tokenPh"></div></details><details id="voicePanel"><summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="3" fill="currentColor" stroke="none"/><circle cx="16" cy="17" r="3" fill="currentColor" stroke="none"/></svg><span class="summary-text"><span class="summary-title" data-t="settingsTitle"></span><span class="summary-hint" data-t="settingsHint"></span></span><span class="chevron" aria-hidden="true"></span></summary><div class="details-body"><label for="voice" data-t="voiceLabel"></label><select id="voice">
       <optgroup label="เสียง Gemini ผู้หญิง" data-tl="gFemale">
         <option value="Kore" selected>Kore</option>
         <option value="Aoede">Aoede</option>
@@ -97,80 +25,18 @@
         <option value="Charon">Charon</option>
         <option value="Fenrir">Fenrir</option>
       </optgroup>
-    </select>
-    <!-- ความเร็วพูด: ใช้ได้กับเสียง Paxa และ ElevenLabs (เสียง Gemini ปรับไม่ได้ ปิดแถบไว้) -->
-    <label for="speed"><span data-t="speedLabel">ความเร็วพูด</span> <b id="speedVal">1.00×</b></label>
-    <input id="speed" type="range" min="0.7" max="1.2" step="0.05" value="1" style="padding:0">
-    <p id="speedNote" class="hint" data-t="speedGemini" hidden>เสียง Gemini ปรับความเร็วไม่ได้ เลือกเสียง Paxa หรือ ElevenLabs ถ้าต้องการปรับ</p>
-    <!-- หน้า NOVA: ยืนยันและแยกผู้พูด (จำเสียงคนละชื่อ เสียงที่ไม่รู้จักไม่ถูกส่งให้ NOVA) -->
-    <div id="voiceBox" hidden>
-      <label data-t="speakersLabel">ผู้พูด (จำเสียงคนละชื่อ เสียงที่ไม่รู้จักไม่ถูกส่งให้ NOVA)</label>
-      <div class="row">
-        <button id="voiceEnroll" type="button" class="secondary" data-t="voiceEnroll">จำเสียง</button>
-        <label style="display:flex; align-items:center; justify-content:center; gap:6px; margin:0; font-size:15px; color:var(--fg); border:1px solid var(--line); border-radius:8px"><input id="voiceOnly" type="checkbox" style="width:auto; margin:0"> <span data-t="voiceOnly">เฉพาะคนที่จำ</span></label>
-      </div>
-      <p id="voicePeople" class="hint"></p>
-    </div>
-    <label for="length" data-t="lengthLabel">ความยาวคำตอบ (เลือกก่อนกดเริ่ม)</label>
-    <select id="length">
+    </select><label for="length" data-t="lengthLabel"></label><select id="length">
       <option value="1" data-t="len1">๑ สั้นมาก (1-2 ประโยค)</option>
       <option value="2" data-t="len2" selected>๒ สั้น (2-3 ประโยค)</option>
       <option value="3" data-t="len3">๓ กลาง (4-5 ประโยค)</option>
       <option value="4" data-t="len4">๔ ยาว (6-8 ประโยค)</option>
       <option value="5" data-t="len5">๕ ละเอียด (อธิบายครบ)</option>
-    </select>
-    <div id="earBox" hidden>
-      <label for="ear" data-t="earLabel">หูฟัง (เลือกก่อนกดเริ่ม)</label>
-      <select id="ear">
+    </select><label for="speed" data-t="speedLabel"></label><b id="speedVal">1.00×</b><input id="speed" type="range" min="0.7" max="1.2" step="0.05" value="1"><p id="speedNote" class="hint" data-t="speedGemini" hidden></p><div id="earBox" hidden><label for="ear" data-t="earLabel"></label><select id="ear">
         <option value="gemini" data-t="earGemini">Gemini (ฟังต่อเนื่อง ค่าเริ่มต้น)</option>
         <option value="eleven" data-t="earEleven">ElevenLabs (ฟังทีละประโยค รหัสเจ้าของเท่านั้น)</option>
-      </select>
-    </div>
-    <!-- แปลสด: ภาษาของสองคน ใช้กับปุ่ม แปลสด เท่านั้น (app.js เติมรายการภาษาจากช่องภาษาด้านบน) -->
-    <label data-t="interpretLabel">แปลสดระหว่างสองคน: ภาษาของคนที่ ๑ และคนที่ ๒</label>
-    <div class="row">
-      <select id="langA" aria-label="Person 1 language"></select>
-      <select id="langB" aria-label="Person 2 language"></select>
-    </div>
-    <div style="height:12px"></div>
-    <label data-t="modeLabel">เลือกโหมดแล้วเริ่มพูดได้เลย</label>
-    <div class="row">
-      <button class="start" data-mode="counsel" data-t="counsel">ปรึกษาปัญหาชีวิต</button>
-      <button class="start" data-mode="dhamma" data-t="dhamma">ถามธรรมะ</button>
-      <button class="start" data-mode="interpret" data-t="interpret">แปลสด</button>
-      <button class="start" data-mode="nova" data-t="nova" hidden>เริ่มคุยกับ NOVA</button>
-    </div>
-    <div style="height:8px"></div>
-    <button id="stop" class="secondary" disabled style="width:100%" data-t="stop">จบ</button>
-    <p id="status">ยังไม่ได้เชื่อมต่อ</p>
-    <p id="talk" aria-live="polite"></p>
-  </section>
-
-  <section class="card" style="flex:1; display:flex; flex-direction:column; gap:10px">
-    <div id="log" aria-live="polite"></div>
-    <div id="plusMenu" class="row" hidden>
-      <button id="attachFile" type="button" class="secondary" data-t="attachFile">แนบไฟล์</button>
-      <button id="addLink" type="button" class="secondary" data-t="addLink">ใส่ลิงก์</button>
-    </div>
-    <input id="attach" type="file" accept="image/png,image/jpeg,image/webp,application/pdf,text/*,.md,.csv,.json,.srt,.vtt" hidden>
-    <div id="quickQs" class="row" style="flex-direction:column; gap:6px">
-      <button type="button" class="secondary">อริยสัจ 4 คืออะไร</button>
-      <button type="button" class="secondary">อนัตตาคืออะไร</button>
-      <button type="button" class="secondary">สัมมาสมาธิคืออะไร</button>
-    </div>
-    <form id="form" class="row">
-      <button id="plus" type="button" class="secondary" style="flex:0 0 auto; padding:12px 16px" aria-label="แนบไฟล์หรือลิงก์" hidden>+</button>
-      <input id="text" placeholder="พิมพ์ข้อความ" data-tp="textPh" autocomplete="off" maxlength="1000">
-      <button type="submit" class="secondary" style="flex:0 0 auto; padding:12px 18px" data-t="send">ส่ง</button>
-    </form>
-    <label for="wrongFile" style="margin:0" data-t="wrongFileLabel">แนบภาพหรือ PDF ประกอบรายงาน (ถ้ามี ไม่เกิน 10 MB)</label>
-    <input id="wrongFile" type="file" accept="image/png,image/jpeg,image/webp,application/pdf">
-    <button id="wrong" type="button" class="secondary" data-t="wrong">ตอบไม่ถูก (บันทึกไว้ให้ปรับปรุง)</button>
-    <button id="saveReply" type="button" class="secondary" data-t="saveReply">บันทึกคำตอบนี้ลงมือถือ</button>
-  </section>
-
-  <p class="hint" id="crisisHint" data-t="hint">หากมีความคิดทำร้ายตัวเอง โทร 1323 หรือ 1669 ทันที แอปนี้ไม่ใช่การรักษาจากจิตแพทย์หรือนักจิตวิทยา</p>
-</main>
-<script src="/app.js" type="module"></script>
-</body>
-</html>
+      </select></div><div id="voiceBox" hidden><p class="hint" data-t="speakersLabel"></p><button id="voiceEnroll" class="secondary" type="button" data-t="voiceEnroll"></button><label class="known-toggle"><input id="voiceOnly" type="checkbox"><span data-t="voiceOnly"></span></label><p id="voicePeople" class="hint"></p></div></div></details><details id="pairPanel"><summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h12M9 3v2m4 0c-1 6-4 9-9 11m1-8c1.5 3 3.5 5 7 7m1 6 4-10 4 10m-6.8-3h5.6"/></svg><span class="summary-text"><span class="summary-title" data-t="pairTitle"></span><span class="summary-hint" data-t="pairHint"></span></span><span class="chevron" aria-hidden="true"></span></summary><div class="details-body"><label for="langA" data-t="personA"></label><select id="langA"></select><label for="langB" data-t="personB"></label><select id="langB"></select></div></details></div>
+</div></details>
+<aside id="pwaInstall" class="pwa-install" hidden><img src="/assets/pwa/jarvis-nova-192.png" alt=""><div class="pwa-install-copy"><strong data-t="pwaTitle"></strong><small data-t="pwaHint"></small></div><button id="installApp" type="button" data-t="pwaInstall"></button></aside></dialog><dialog id="conversationPanel" class="control-dialog" aria-labelledby="conversationTitle"><header class="dialog-heading"><h2 id="conversationTitle" data-t="conversationTitle"></h2><button type="button" class="dialog-close" data-close="conversationPanel" data-ta="closePanel">×</button></header><p class="dialog-intro" data-t="conversationHint"></p><section class="mode-section" aria-labelledby="chooseTitle"><div class="section-heading"><h2 id="chooseTitle" data-t="chooseTitle"></h2><p data-t="chooseHint"></p></div><div class="mode-grid"><button class="start mode-card" data-mode="counsel" type="button"><span class="mode-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 5.5c-2.3-2.3-5.5-1.5-8 1-2.5-2.5-5.7-3.3-8-1C.6 8.9 4 14 12 20c8-6 11.4-11.1 8-14.5Z"/></svg></span><span class="mode-text"><span class="mode-title" data-t="counsel"></span><span class="mode-hint" data-t="counselHint"></span></span><span class="mode-dot" aria-hidden="true"></span></button><button class="start mode-card" data-mode="dhamma" type="button"><span class="mode-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 6c-3-2-6-2-9-1v14c3-1 6-1 9 1 3-2 6-2 9-1V5c-3-1-6-1-9 1Zm0 0v14"/><path d="M6 9h3m-3 4h3m6-4h3m-3 4h3"/></svg></span><span class="mode-text"><span class="mode-title" data-t="dhamma"></span><span class="mode-hint" data-t="dhammaHint"></span></span><span class="mode-dot" aria-hidden="true"></span></button><button class="start mode-card" data-mode="interpret" type="button"><span class="mode-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h12M9 3v2m4 0c-1 6-4 9-9 11m1-8c1.5 3 3.5 5 7 7m1 6 4-10 4 10m-6.8-3h5.6"/></svg></span><span class="mode-text"><span class="mode-title" data-t="interpret"></span><span class="mode-hint" data-t="interpretHint"></span></span><span class="mode-dot" aria-hidden="true"></span></button><button class="start mode-card" data-mode="search" type="button"><span class="mode-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4.2-4.2"/></svg></span><span class="mode-text"><span class="mode-title" data-t="search"></span><span class="mode-hint" data-t="searchHint"></span></span><span class="mode-dot" aria-hidden="true"></span></button><button class="start" data-mode="nova" data-t="nova" type="button" hidden></button></div></section>
+<div class="communication-bar"><div class="input-choice" role="group" aria-label="Conversation input" data-ta="inputChoice"><button id="textMode" type="button" aria-pressed="true" data-t="textMode"></button><button id="voiceMode" type="button" aria-pressed="false" data-t="voiceMode"></button></div><button id="voiceStart" type="button" class="voice-start" data-t="voiceStart" hidden></button></div><p class="quick-label" data-t="quickTitle"></p><div id="quickQs"><button type="button"></button><button type="button"></button><button type="button"></button></div>
+<div class="attachment-tools"><button id="plus" type="button" aria-label="แนบไฟล์" hidden>+</button><div id="plusMenu" class="row" hidden><button id="attachFile" type="button" class="secondary" data-t="attachFile"></button><button id="addLink" type="button" class="secondary" data-t="addLink"></button></div><input id="attach" type="file" accept="image/png,image/jpeg,image/webp,application/pdf,text/*,.md,.csv,.json,.srt,.vtt" hidden>
+</div></dialog><p class="hint" id="crisisHint" data-t="hint" hidden></p></main><script src="/app.js" type="module"></script></body></html>

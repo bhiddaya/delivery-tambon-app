@@ -1,0 +1,51 @@
+/* Thai welcome portrait: background only; preserve the other country designs. */
+:root:lang(th){--ink:#204b3e;--muted:#5b7165;--accent:#285e49;--accent-deep:#1c4938;--page:#f5f7f1;--soft:#e9f0e5;--line:#dfe5d9;--hero:#eff0df;--warm:#9b753e;--thai-photo:url('/assets/thai-welcome-v2.webp')}
+body:lang(th){background:radial-gradient(ellipse at 95% 0,#e5eddf 0,transparent 36%),var(--page)}
+:lang(th) .hero{display:flex;align-items:center;min-height:470px;padding:42px 52px;border-radius:28px;border:1px solid #e0ddc9;background-color:#f1eddf;
+  background-image:linear-gradient(90deg,#fcf9ef 0%,#fcf9eff5 43%,#f4f1e5a1 61%,#eef0df00 76%),var(--thai-photo);
+  background-size:100% 100%,auto 100%;background-position:center,right 20px bottom;background-repeat:no-repeat}
+:lang(th) .hero-copy{display:block;max-width:56%;z-index:2;padding:12px 0}
+:lang(th) .hero .eyebrow{font-size:14px;letter-spacing:.025em;color:#856b3e;margin-bottom:16px}
+:lang(th) .hero .eyebrow:before{background:#a27d43;width:28px}
+:lang(th) .hero h1{font-size:45px;line-height:1.45;font-weight:600;letter-spacing:-.025em;margin:0 0 18px;color:#204b3e}
+:lang(th) .hero-intro{font-size:17px;line-height:1.95;white-space:pre-line;max-width:38ch;color:#5c6a5c}
+:lang(th) .hero .portrait{display:none}
+:lang(th) .hero:after{content:"";position:absolute;inset:20px;border:1px solid #99773d28;border-radius:15px;pointer-events:none}
+:lang(th) .mode-section{margin-top:32px}
+:lang(th) .mode-card{border-radius:20px;background:#fffefa;border-color:#e0e3d7;box-shadow:0 6px 18px -15px #3d503d42}
+:lang(th) .mode-card[data-mode=counsel] .mode-icon{background:#e8eee1;color:#3f664a}
+:lang(th) .mode-card[data-mode=dhamma] .mode-icon{background:#f4ecd9;color:#8a6831}
+:lang(th) .mode-card[data-mode=interpret] .mode-icon{background:#e4eee9;color:#326756}
+:lang(th) .chat-card{border-radius:20px;background:#fffefa;box-shadow:0 10px 30px -24px #3c694655}
+:lang(th) .brand-emblem{width:46px;height:46px;background:transparent;box-shadow:none}
+:lang(th) .brand-emblem>svg{display:none}
+:lang(th) .brand-emblem>.jarvis-brand-mark{display:block;width:100%;height:100%;object-fit:contain}
+:lang(th) .brand-name{font-size:22px;letter-spacing:.075em;white-space:nowrap}
+:lang(th) .language-switch select{background:#fffdf6;border-color:#dce1d4}
+@media(max-width:760px){
+  :lang(th) .hero{display:block;min-height:558px;padding:25px;border-radius:24px;
+    background-image:linear-gradient(180deg,#fcf9ef 0%,#fcf9ef 38%,#fcf9ef00 53%),var(--thai-photo);
+    background-size:100% 100%,auto 315px;background-position:center,right 7px bottom;background-repeat:no-repeat}
+  :lang(th) .hero-copy{display:block;max-width:100%;padding:0}
+  :lang(th) .hero .eyebrow{font-size:12px;margin-bottom:10px}
+  :lang(th) .hero h1{font-size:33px;line-height:1.5;margin-bottom:14px}
+  :lang(th) .hero-intro{font-size:15px;line-height:1.95;white-space:pre-line;max-width:none}
+  :lang(th) .hero:after{inset:13px;border-radius:12px}
+  :lang(th) .mode-section{margin-top:24px}
+  :lang(th) .mode-card{border-radius:16px;padding:17px 16px}
+  :lang(th) .brand{gap:9px}
+  :lang(th) .brand-emblem{width:39px;height:39px;flex-shrink:0}
+  :lang(th) .brand-name{font-size:16px;letter-spacing:.07em}
+  :lang(th) .language-switch select{max-width:137px}
+}
+@media(max-width:370px){:lang(th) .hero{padding:24px 22px;min-height:545px;background-size:100% 100%,auto 305px}:lang(th) .hero h1{font-size:30px}}
+
+.pwa-install{display:flex;align-items:center;gap:12px;padding:13px 16px;margin:0 0 16px;background:#fffef8;border:1px solid var(--line);border-radius:15px}
+.pwa-install img{width:40px;height:40px;flex-shrink:0}
+.pwa-install-copy{display:flex;flex:1;flex-direction:column;min-width:0;gap:2px}
+.pwa-install-copy strong{font-size:14px}.pwa-install-copy small{font-size:12px;color:var(--muted);line-height:1.7}
+#installApp{border:0;border-radius:9px;padding:10px 14px;background:var(--accent);color:#fff;min-height:44px;white-space:nowrap;font-size:14px}
+#offlineNotice{margin:0 0 15px;padding:12px 15px;background:#fcf2d8;border:1px solid #dbc79b;border-radius:12px;font-size:14px;color:#624c23;line-height:1.8}
+#pwaHelp{width:min(420px,calc(100% - 36px));padding:24px;border:1px solid var(--line);border-radius:20px;background:var(--paper);color:var(--ink)}
+#pwaHelp::backdrop{background:#183b3244}#pwaHelp p{font-size:16px;line-height:1.9}#pwaHelp button{min-height:44px;border:0;border-radius:9px;background:var(--accent);color:#fff;padding:10px 18px;font:inherit}
+@media(max-width:430px){.pwa-install{padding:12px;gap:9px}.pwa-install-copy small{font-size:11px}.pwa-install img{width:34px;height:34px}#installApp{font-size:13px;padding:10px 11px}}

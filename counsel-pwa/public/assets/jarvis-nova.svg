@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+<defs>
+ <linearGradient id="bg" x2="1" y2="1"><stop stop-color="#122845"/><stop offset="1" stop-color="#050c1b"/></linearGradient>
+ <linearGradient id="ice" x1="0" y1="1" x2="1" y2="0"><stop stop-color="#16baff"/><stop offset=".58" stop-color="#60f3ff"/><stop offset="1" stop-color="#ecffff"/></linearGradient>
+ <linearGradient id="orbit" x1="0" y1="1" x2="1" y2="0"><stop stop-color="#146aff"/><stop offset=".55" stop-color="#26dfff"/><stop offset="1" stop-color="#b1fdff"/></linearGradient>
+</defs>
+<rect x="18" y="18" width="476" height="476" rx="110" fill="url(#bg)" stroke="#345578" stroke-width="5"/>
+<circle cx="256" cy="256" r="171" fill="none" stroke="#16415c" stroke-width="5"/>
+<path d="M 129 365 A 167 167 0 0 1 358 122" fill="none" stroke="url(#orbit)" stroke-width="15" stroke-linecap="round"/>
+<path d="M 383 147 A 167 167 0 0 1 154 390" fill="none" stroke="url(#orbit)" stroke-width="15" stroke-linecap="round"/>
+<path d="M 174 329 L 174 183 L 213 183 L 298 295 L 298 183 L 338 183 L 338 329 L 299 329 L 214 217 L 214 329 Z" fill="url(#ice)"/>
+<path d="M 379 76 L 389 108 L 421 118 L 389 128 L 379 160 L 369 128 L 337 118 L 369 108 Z" fill="#c7ffff"/>
+<circle cx="124" cy="365" r="10" fill="#41e6ff"/>
+</svg>
