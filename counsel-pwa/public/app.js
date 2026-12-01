@@ -29,7 +29,7 @@ const KEYS = IS_NOVA
   : { token: "token", voice: "voice", ear: "ear", length: "length", lang: "lang", langA: "langA", langB: "langB", speed: "speed" };
 if (IS_NOVA) {
   // หน้า NOVA: 3 บรรทัด แปลสด / สนทนาปรึกษาปัญหาชีวิต / สนทนาธรรมะ เรียงเป็นคอลัมน์
-  const NOVA_MODES = ["counsel", "dhamma", "interpret", "search"];
+  const NOVA_MODES = ["search", "counsel", "dhamma", "interpret"];
   const startHost = startBtns[0].parentElement;
   for (const m of NOVA_MODES) startHost.appendChild(startBtns.find((b) => b.dataset.mode === m));
   startBtns.forEach((b) => {
@@ -53,7 +53,9 @@ const deviceLang = (navigator.language || "").slice(0, 2).toLowerCase();
 let ui = "th";
 let pwaUI = null;
 let autoUi = deviceLang;
-let selectedMode = "counsel";
+// เริ่มที่ค้นหาทั่วไทย ตรงกับช่องถามและปุ่มหน้าแรก (1 ธ.ค. 2569 เจ้าของถาม "ร้านอาหารใกล้ฉัน" โดยไม่เลือกหัวข้อ
+// แล้วได้คำตอบแบบปรึกษาปัญหาชีวิต เพราะเดิมเริ่มที่โหมดปรึกษา)
+let selectedMode = "search";
 let inputKind = "text";
 let pendingText = "";
 let starting = false;
@@ -413,7 +415,8 @@ function addLine(kind, text, restore = false) {
     last._rawText += text;
     last.textContent = (restore ? unsay(last._rawText) : last._rawText)
       .replace(/\s*\[[^\]]*?\b[SP]\d+[^\]]*\]/g, "")
-      .replace(/([぀-ヿ㐀-鿿])\s+(?=[぀-ヿ㐀-鿿])/g, "$1");
+      .replace(/([぀-ヿ㐀-鿿])\s+(?=[぀-ヿ㐀-鿿])/g, "$1")
+      .replace(kind === "bot" ? /\*+/g : /$^/, ""); // คำถอดเสียงของ Gemini มี ** (ตัวหนา) ติดมา ไม่แสดง
     logEl.scrollTop = logEl.scrollHeight;
     return;
   }
@@ -421,7 +424,7 @@ function addLine(kind, text, restore = false) {
   p.className = kind;
   p.dataset.restore = String(restore);
   p._rawText = String(text);
-  p.textContent = restore ? unsay(text) : text;
+  p.textContent = (restore ? unsay(text) : String(text)).replace(kind === "bot" ? /\*+/g : /$^/, "");
   logEl.appendChild(p);
   logEl.scrollTop = logEl.scrollHeight;
 }
