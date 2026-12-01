@@ -137,3 +137,20 @@ test("เสียง wav ของ Gemini TTS: เอาเฉพาะก้�
   assert.deepEqual([...wavPcm(wav)], [...pcm]);
   assert.deepEqual([...wavPcm(pcm)], [...pcm]); // pcm ล้วน (รุ่นเก่า) คืนตามเดิม
 });
+
+test("คำอ่านตามภาษา: คำอังกฤษในตารางแทนเฉพาะข้อความอังกฤษ ทั้งคำ ไม่สนตัวพิมพ์", async () => {
+  const { sayWords, setPronounce } = await import("../src/pronounce.mjs");
+  setPronounce({ "Paṭiccasamuppāda": "pa-tich-cha-sa-mup-paa-da", Buddha: "bud-dah", ปฏิจจสมุปบาท: "ปะ-ติ-จะ-สะ-หมุ-ปะ-บาท" });
+  assert.equal(sayWords("What is paṭiccasamuppāda? The Buddha, not Buddhism."), "What is patichchasamuppaada? The buddah, not Buddhism.");
+  assert.equal(sayWords("Paṭiccasamuppāda"), "patichchasamuppaada"); // ā แบบแยกเครื่องหมาย (NFD) ก็จับได้
+  assert.equal(sayWords("หลักปฏิจจสมุปบาทอธิบาย"), "หลักปะติจะสะหมุปะบาทอธิบาย");
+  setPronounce({});
+});
+
+test("ข้อความบนจอ: คำอ่านที่ Gemini พูดตามเปลี่ยนกลับเป็นตัวสะกดจริง คำอ่านสั้นไม่แตะ", async () => {
+  const { makeUnsay } = await import("../public/unsay.js");
+  const unsay = makeUnsay({ ปฏิจจสมุปบาท: "ปะ-ติ-จะ-สะ-หมุ-ปะ-บาท", กรรม: "กำ", Nibbāna: "nib-baa-na" });
+  assert.equal(unsay("หลักปะติจะ สะหมุปะบาท กำลังพูดถึงกรรม"), "หลักปฏิจจสมุปบาท กำลังพูดถึงกรรม");
+  assert.equal(unsay("Nibbaana is peace"), "Nibbāna is peace");
+  assert.equal(makeUnsay({})("เดิม"), "เดิม");
+});

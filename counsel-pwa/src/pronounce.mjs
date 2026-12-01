@@ -10,16 +10,21 @@ export const PRONOUNCE = {
 
 // คำอ่านที่ใช้จริง = PRONOUNCE + ตาราง "คำอ่านสำหรับเสียง" ใน n8n (startPronounceSync) ตารางชนะเมื่อคำซ้ำ
 // เพิ่มคำใหม่ที่ตารางใน n8n ได้เลย ไม่ต้อง deploy (แอปดึงทุกชั่วโมง)
+let lower = {}; // คำตัวพิมพ์เล็ก -> คำอ่าน (buildPattern เติม)
 let words = { ...PRONOUNCE };
 let pattern = buildPattern(words);
 
 // คำยาวก่อน: "อนิยต" ต้องแทนก่อน "นิยต" ที่อยู่ข้างใน
+// คำของภาษาอื่นใส่ในตารางได้ด้วยตัวอักษรของภาษานั้น ("Paṭiccasamuppāda" -> คำอ่านสำหรับเสียงอังกฤษ)
+// คำไทยอยู่แต่ในข้อความไทย คำอังกฤษอยู่แต่ในข้อความอังกฤษ จึงได้คำอ่านตามภาษาที่พูดเอง ตัวพิมพ์เล็ก/ใหญ่ถือเป็นคำเดียวกัน
 function buildPattern(map) {
-  const keys = Object.keys(map)
+  lower = Object.fromEntries(Object.entries(map).map(([w, r]) => [w.normalize("NFC").toLowerCase(), r]));
+  const keys = Object.keys(lower)
     .sort((a, b) => b.length - a.length)
     .map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
-  return keys.length ? new RegExp(keys.join("|"), "g") : null;
+  return keys.length ? new RegExp(keys.join("|"), "giu") : null;
 }
+const THAI = /[฀-๿]/;
 
 // คำอ่านชุดที่ใช้อยู่ (ส่งให้ NOVA บน PC ทาง /config.json)
 export const pronounceWords = () => words;
@@ -43,20 +48,21 @@ function wordEdges(text) {
   return edges;
 }
 
-// คำยาวตั้งแต่ LONG_WORD ตัวอักษรแทนได้เลยไม่ต้องตรงขอบคำ: ตัวตัดคำไม่รู้จักศัพท์บาลียาว ๆ แล้วตัดผิดที่
+// คำไทยยาวตั้งแต่ LONG_WORD ตัวอักษรแทนได้เลยไม่ต้องตรงขอบคำ: ตัวตัดคำไม่รู้จักศัพท์บาลียาว ๆ แล้วตัดผิดที่
 // (30 พ.ย. 2569 "หลักปฏิจจสมุปบาทอธิบาย" ถูกตัดเป็น ปฏิ|จจ|สมุ|ปบา|ทอ|ธิ|บาย จึงไม่ถูกแทน) คำยาวแบบนี้ไม่บังเอิญซ่อนในคำอื่น
-// คำสั้น (กรรม ธรรม ฌาน) ยังต้องตรงขอบคำ ไม่ให้ "กรรมการ" กลายเป็น "กำการ"
+// คำสั้น (กรรม ธรรม ฌาน) และคำภาษาอื่น (มีช่องว่างคั่นคำ: "Buddha" ไม่แทนใน "Buddhism") ยังต้องตรงขอบคำ
 const LONG_WORD = 6;
 
 // ข้อความสำหรับเครื่องสังเคราะห์เสียง: ใช้คำอ่านติดกันไม่มีขีด ("อะนิยะตะโพธิสัตว์")
 export const sayWords = (text) => {
-  const t = String(text);
+  const t = String(text).normalize("NFC");
   if (!pattern) return t;
   let edges = null;
   return t.replace(pattern, (w, at) => {
-    if (w.length >= LONG_WORD) return words[w].replace(/-/g, "");
+    const said = lower[w.toLowerCase()].replace(/-/g, "");
+    if (w.length >= LONG_WORD && THAI.test(w)) return said;
     edges ??= wordEdges(t);
-    return edges.has(at) && edges.has(at + w.length) ? words[w].replace(/-/g, "") : w;
+    return edges.has(at) && edges.has(at + w.length) ? said : w;
   });
 };
 

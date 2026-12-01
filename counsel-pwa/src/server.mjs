@@ -80,37 +80,57 @@ const eleven = config.elevenApiKey ? createEleven(config.elevenApiKey) : null;
 const isElevenVoice = (v) => !!eleven && typeof v === "string" && v.startsWith(ELEVEN_PREFIX) && v.length > ELEVEN_PREFIX.length;
 // "gemini:<ชื่อเสียง>" = Gemini TTS (ไม่ใช่ Gemini Live) อ่านคำตอบของ Haiku ครบทุกคำด้วยเสียง Gemini เดิม
 // (30 พ.ย. 2569 Gemini Live อ่านคำตอบยาวแล้วหยุดกลางคันแบบสุ่ม: ข้อความเดียวกันรอบหนึ่งครบ 57 วินาที อีกรอบหยุดที่ 22)
-// วัดแล้ว 160 ตัวอักษร = เสียง 13.8 วินาที สร้าง 4.6 วินาที คีย์ฟรีก่อน หมดโควตาใช้คีย์เสียเงิน (gemini-keys.mjs)
-const GEMINI_TTS_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash-tts:generateContent";
-// คีย์ของ Gemini TTS แยกจากของ Gemini Live: คีย์ฟรีของ TTS ชนโควตารายนาทีง่าย (คำตอบยาวหลายช่วง)
-// ชนแล้วสลับเฉพาะ TTS ไปคีย์เสียเงิน ไม่ลากการคุยสดไปคีย์เสียเงินด้วย
-const ttsKeys = createKeyPicker(config.geminiApiKey, config.geminiApiKeyPaid);
+// วัดแล้ว 160 ตัวอักษร = เสียง 13.8 วินาที สร้าง 4.6 วินาที
+// รุ่นเสียง Gemini (ชื่อเสียงชุดเดียวกันทุกรุ่น) เรียงตามคุณภาพ แต่ละรุ่นมีโควตารายวันแยกกัน:
+// 1 ธ.ค. 2569 รุ่น 3.8 ได้วันละ 10 ครั้ง (คีย์ฟรี) / 100 ครั้ง (คีย์เสียเงิน) ใช้หมดแล้วคำตอบเงียบ จึงไล่ใช้รุ่นถัดไป
+// ไล่คีย์ฟรีครบทุกรุ่นก่อน แล้วจึงใช้คีย์เสียเงิน (1 ธ.ค. 2569 เจ้าของเห็นค่าใช้จ่าย Gemini: เดิมใช้คีย์เสียเงินรุ่น 3.8 ก่อนรุ่นอื่นที่ยังฟรี)
+// ชนโควตา = พักช่อง (รุ่น|คีย์) นั้นตามเวลาที่ Google บอก (โควตารายวันรีเซ็ต 15:00 น.)
+const TTS_MODELS = ["gemini-3.8-flash-tts", "gemini-3.1-flash-tts-preview", "gemini-2.5-flash-preview-tts", "gemini-3.8-flash-lite-tts", "gemini-2.5-pro-preview-tts"];
+const ttsBlocked = new Map(); // "รุ่น|free|paid" -> เวลาที่ใช้ได้อีก
 const isGeminiTtsVoice = (v) => typeof v === "string" && /^gemini:[A-Z][a-z]+$/.test(v);
-async function geminiTts(text, voiceName) {
-  const once = async (key) => {
-    const res = await fetch(GEMINI_TTS_URL, {
-      method: "POST",
-      headers: { "x-goog-api-key": key, "content-type": "application/json" },
-      body: JSON.stringify({
-        contents: [{ parts: [{ text }] }],
-        generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName } } } },
-      }),
-      signal: AbortSignal.timeout(60000),
-    });
-    if (!res.ok) throw new Error(`Gemini TTS HTTP ${res.status}: ${(await res.text()).slice(0, 160)}`);
-    const part = (await res.json()).candidates?.[0]?.content?.parts?.find((p) => p.inlineData)?.inlineData;
-    if (!part?.data) throw new Error("Gemini TTS ไม่มีเสียง");
-    const buf = Buffer.from(part.data, "base64");
-    return wavPcm(buf);
-  };
-  const key = ttsKeys.current();
-  try {
-    return await once(key);
-  } catch (e) {
-    ttsKeys.noteError(e.message); // โควตาฟรีหมด: สลับไปคีย์เสียเงิน
-    if (ttsKeys.current() !== key) return once(ttsKeys.current());
+async function ttsOnce(model, key, text, voiceName) {
+  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+    method: "POST",
+    headers: { "x-goog-api-key": key, "content-type": "application/json" },
+    body: JSON.stringify({
+      contents: [{ parts: [{ text }] }],
+      generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName } } } },
+    }),
+    signal: AbortSignal.timeout(60000),
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const e = new Error(`Gemini TTS ${model} HTTP ${res.status}: ${String(body.error?.message || "").slice(0, 100)}`);
+    e.http = true;
+    if (res.status === 429) e.retryMs = (parseFloat((body.error?.details || []).find((d) => d.retryDelay)?.retryDelay) || 60) * 1000;
     throw e;
   }
+  const part = body.candidates?.[0]?.content?.parts?.find((p) => p.inlineData)?.inlineData;
+  if (!part?.data) throw Object.assign(new Error(`Gemini TTS ${model} ไม่มีเสียง`), { http: true });
+  return wavPcm(Buffer.from(part.data, "base64"));
+}
+async function geminiTts(text, voiceName, now = Date.now) {
+  const keys = [["free", config.geminiApiKey], ["paid", config.geminiApiKeyPaid]].filter(([, k]) => k);
+  let last = null;
+  for (const [which, key] of keys) {
+    for (const model of TTS_MODELS) {
+      const slot = `${model}|${which}`;
+      if ((ttsBlocked.get(slot) || 0) > now()) continue;
+      try {
+        const pcm = await ttsOnce(model, key, text, voiceName);
+        if (which === "paid") console.log(`tts: ใช้คีย์เสียเงิน ${model}`); // ดูค่าใช้จ่าย: docker logs counsel-pwa | grep เสียเงิน
+        return pcm;
+      } catch (e) {
+        if (!e.http) throw e; // เน็ตล่ม/หมดเวลา: ไม่ไล่ลองทุกรุ่น
+        last = e;
+        if (e.retryMs) {
+          ttsBlocked.set(slot, now() + e.retryMs);
+          console.log(`tts: ${slot} ชนโควตา พัก ${Math.round(e.retryMs / 60000)} นาที`);
+        }
+      }
+    }
+  }
+  throw last || new Error("Gemini TTS ใช้ครบโควตาทุกรุ่นแล้ว");
 }
 // Gemini TTS ทีละงาน (แบบคิว Paxa): ช่วงของคำตอบเสร็จตามลำดับ และไม่ยิงพร้อมกันจนชนโควตารายนาทีของคีย์ฟรี
 let geminiTtsTail = Promise.resolve();
@@ -122,7 +142,7 @@ const geminiTtsQueued = (text, voiceName) => {
 // speed: ความเร็วพูด 0.7-1.2 (แถบเลื่อนบนเว็บและ NOVA บน PC) ใช้ได้กับ Paxa และ ElevenLabs เท่านั้น
 const synth = (text, voice, speed = 1) =>
   isGeminiTtsVoice(voice)
-    ? geminiTtsQueued(text, voice.slice("gemini:".length))
+    ? geminiTtsQueued(sayWords(text), voice.slice("gemini:".length))
     : isElevenVoice(voice)
       ? eleven(text, voice.slice(ELEVEN_PREFIX.length), speed)
       : paxa(text, voice, speed);
@@ -142,12 +162,15 @@ async function elevenVoiceList() {
 }
 
 const MIME = {
+  ".css": "text/css; charset=utf-8",
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
   ".mjs": "text/javascript; charset=utf-8",
   ".json": "application/json; charset=utf-8",
+  ".webmanifest": "application/manifest+json; charset=utf-8",
   ".svg": "image/svg+xml",
   ".png": "image/png",
+  ".webp": "image/webp",
 };
 
 async function readPrompt(mode) {
@@ -686,10 +709,10 @@ wss.on("connection", (ws) => {
         try {
           const pcm = await synth(clean, ttsVoice, speed);
           if (mine !== generation) return;
-          send({ type: "speech", text, chunks: pcmChunks(pcm) });
+          send({ type: "speech", text, restore: !raw, chunks: pcmChunks(pcm) });
         } catch (e) {
           console.error("tts failed:", e.message);
-          if (mine === generation) send({ type: "bot_text", text });
+          if (mine === generation) send({ type: "bot_text", text, restore: !raw });
           send({ type: "error", message: "เสียงพูดขัดข้อง อ่านคำตอบบนจอได้เลยครับ" });
         }
       };
