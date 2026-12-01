@@ -39,7 +39,7 @@ import {
   tidyThai,
   wavPcm,
 } from "./paxa.mjs";
-import { COUNSEL_RULES, NOVA_PROMPT, READERS, voiceCounselPrompt } from "./prompts.mjs";
+import { COUNSEL_RULES, NOVA_PROMPT, READERS, SEARCH_PROMPT, voiceCounselPrompt } from "./prompts.mjs";
 import { pronounceWords, sayWords, startPronounceSync, syncPronounceNow } from "./pronounce.mjs";
 import { createKeyPicker, isOutOfCredits } from "./gemini-keys.mjs";
 import { MAX_FILE, READ_FILE_TOOL, READ_LINK_TOOL, createLinkReader, toContent } from "./links.mjs";
@@ -55,6 +55,7 @@ const MODES = {
   dhamma: { promptFile: "dhamma.txt" },
   nova: { promptFile: null }, // หน้า /nova เฉพาะรหัสเจ้าของ คุยสด ค้น Google + คำสอน
   interpret: { promptFile: null }, // แปลสดระหว่างสองคน (langA <-> langB) ไม่มีเครื่องมือ
+  search: { promptFile: null }, // ค้นหาทั่วไทย: ถามเรื่องประเทศไทย ตอบจาก Google Search (SEARCH_PROMPT)
 };
 
 const here = fileURLToPath(new URL(".", import.meta.url));
@@ -216,7 +217,7 @@ async function runTool(mode, query, send, { haiku, onAnswer, length = 2, speaker
   send({ type: "searching" });
   const found = await searchTeachings(await toThaiQuery(query), mode);
   // ข้อความที่ Gemini จะอ่านออกเสียงเอง: เปลี่ยนคำที่อ่านผิดเป็นตัวสะกดตามเสียง (pronounce.mjs) บอกในพรอมต์แล้ว Gemini อ่านคำอธิบายออกมาด้วย
-  if (!haiku) return sayWords(formatSources(found.sources, mode === "nova" ? "named" : false)); // ไม่มีรหัส [S#] ให้ Gemini พูดตาม
+  if (!haiku) return sayWords(formatSources(found.sources, mode === "nova" || mode === "search" ? "named" : false)); // ไม่มีรหัส [S#] ให้ Gemini พูดตาม
   try {
     const { text, cites } = await haikuAnswer(mode, query, found, length, speaker, lang);
     if (mode === "dhamma" && cites.length) send({ type: "sources", items: cites });
@@ -741,6 +742,8 @@ wss.on("connection", (ws) => {
         ? interpretPrompt(...pair) + geminiSpeakerRule(speaker)
         : (mode === "nova"
           ? NOVA_PROMPT + lengthNote
+          : mode === "search"
+          ? SEARCH_PROMPT + lengthNote
           : haiku
             ? READERS[mode]
             : voiceCounselPrompt(await readPrompt("counsel")) + (searchTeachings ? COUNSEL_RULES : "") + lengthNote) +
@@ -816,7 +819,7 @@ wss.on("connection", (ws) => {
                 callbacks,
                 searchTeachings: search,
                 tools: novaTools,
-                googleSearch: mode === "nova",
+                googleSearch: mode === "nova" || mode === "search",
                 manualTurns: !!pair,
               });
           newUserTurn = callbacks.onUserTurnFromText;
