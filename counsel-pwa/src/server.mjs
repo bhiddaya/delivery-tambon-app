@@ -39,7 +39,7 @@ import {
   tidyThai,
   wavPcm,
 } from "./paxa.mjs";
-import { COUNSEL_RULES, NOVA_PROMPT, READERS, SEARCH_PROMPT, voiceCounselPrompt } from "./prompts.mjs";
+import { COUNSEL_RULES, NOVA_PROMPT, READERS, SEARCH_PROMPT, todayTh, voiceCounselPrompt } from "./prompts.mjs";
 import { pronounceWords, sayWords, startPronounceSync, syncPronounceNow } from "./pronounce.mjs";
 import { createKeyPicker, isOutOfCredits } from "./gemini-keys.mjs";
 import { createFx } from "./fx.mjs";
@@ -791,9 +791,9 @@ wss.on("connection", (ws, req) => {
       const systemPrompt = pair
         ? interpretPrompt(...pair) + geminiSpeakerRule(speaker)
         : (mode === "nova"
-          ? NOVA_PROMPT + lengthNote
+          ? NOVA_PROMPT + todayTh() + lengthNote
           : mode === "search"
-          ? SEARCH_PROMPT + lengthNote
+          ? SEARCH_PROMPT + todayTh() + lengthNote
           : haiku
             ? READERS[mode]
             : voiceCounselPrompt(await readPrompt("counsel")) + (searchTeachings ? COUNSEL_RULES : "") + lengthNote) +

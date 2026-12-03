@@ -1,7 +1,7 @@
 // "ค้นหาทั่วไทย" ในแชท LINE (ปุ่มเมนูไทย และคำพูด/ข้อความที่ระบบภาษาธรรมชาติส่งมา): Gemini แบบข้อความ + Google Search
 // n8n เรียก POST /api/line/thailand ไม่มีคำตอบเลย (โควตาหมดทุกรุ่น เน็ตล่ม) = ตอบขอโทษพร้อมลิงก์กดพูดบนเว็บ ไม่เงียบ
 import { withKeys } from "./gemini-keys.mjs";
-import { SEARCH_TEXT_PROMPT } from "./prompts.mjs";
+import { SEARCH_TEXT_PROMPT, todayTh } from "./prompts.mjs";
 
 export const VOICE_LINK = "https://counsel.srv2091778.hstgr.cloud/?mode=search&voice=1&openExternalBrowser=1";
 const FALLBACK = `ตอนนี้ค้นหาไม่ได้ชั่วคราว ลองใหม่อีกครั้ง หรือกดพูดถามได้ที่ ${VOICE_LINK}`;
@@ -14,7 +14,7 @@ export function createThailandAsk({ keys, fetchFn = fetch, models = ["gemini-3.8
         method: "POST",
         headers: { "x-goog-api-key": key, "content-type": "application/json" },
         body: JSON.stringify({
-          systemInstruction: { parts: [{ text: SEARCH_TEXT_PROMPT }] },
+          systemInstruction: { parts: [{ text: SEARCH_TEXT_PROMPT + todayTh() }] },
           contents: [{ role: "user", parts: [{ text: question }] }],
           tools: [{ google_search: {} }],
         }),

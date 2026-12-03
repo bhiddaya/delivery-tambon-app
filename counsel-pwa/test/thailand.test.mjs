@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createThailandAsk, VOICE_LINK } from "../src/thailand.mjs";
-import { SEARCH_TEXT_PROMPT } from "../src/prompts.mjs";
+import { SEARCH_TEXT_PROMPT, todayTh } from "../src/prompts.mjs";
 
 const answer = (...texts) => ({ ok: true, status: 200, json: async () => ({ candidates: [{ content: { parts: texts.map((text) => ({ text })) } }] }) });
 const fail = (status) => ({ ok: false, status, json: async () => ({ error: { message: `HTTP ${status}` } }) });
@@ -19,7 +19,7 @@ test("sends google search tool and system prompt", async () => {
   assert.match(calls[0].url, /\/models\/gemini-3\.8-flash:generateContent$/);
   assert.equal(calls[0].init.headers["x-goog-api-key"], "k-free");
   assert.deepEqual(calls[0].body.tools, [{ google_search: {} }]);
-  assert.equal(calls[0].body.systemInstruction.parts[0].text, SEARCH_TEXT_PROMPT);
+  assert.ok(calls[0].body.systemInstruction.parts[0].text.startsWith(SEARCH_TEXT_PROMPT + todayTh().slice(0, 12)));
   assert.equal(calls[0].body.contents[0].parts[0].text, "ร้านข้าวซอยแถวนิมมาน");
 });
 
@@ -44,4 +44,10 @@ test("quota on every model returns fallback", async () => {
 
 test("empty question rejected", async () => {
   await assert.rejects(createThailandAsk({ keys: "k", fetchFn: async () => answer("x") }).ask("   "));
+});
+
+test("today is the Thai date, not UTC (05:55 on 4 Dec in Thailand is still 3 Dec in UTC)", () => {
+  const line = todayTh(new Date("2026-12-03T22:55:00Z"));
+  assert.match(line, /4 ธันวาคม/);
+  assert.match(line, /05:55/);
 });
