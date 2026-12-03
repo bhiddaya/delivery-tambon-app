@@ -29,3 +29,10 @@
 
 - ทุกโหมดที่มีปุ่มบนหน้า (`button.start[data-mode]` ใน index.html) ได้ลิงก์ `/?mode=<data-mode>` อัตโนมัติ (app.js `DEEP_MODES`) เพิ่มโหมดใหม่ = เพิ่มปุ่ม 1 ปุ่ม + ข้อความ + โหมดใน server.mjs `MODES` แล้วลิงก์ใช้กับริชเมนูได้ทันที
 - ลิงก์ทุกอันเติม `&openExternalBrowser=1` เพื่อเปิดในเบราว์เซอร์ (ไมค์ใช้ได้)
+
+## หน้าบริการทั้งหมดแบบเต็มจอ (LIFF)
+
+- LIFF "บวรไทย บริการทั้งหมด" ช่อง บวรไทย (2011443365) สร้าง 3 ธ.ค. 2569
+- LIFF ID `2011443365-Lbfb9wYm` ลิงก์ `https://liff.line.me/2011443365-Lbfb9wYm`
+- ขนาด Full, endpoint `https://counsel.srv2091778.hstgr.cloud/liff/services`, scopes profile + chat_message.write (ปิดการย่อหน้าต่าง), Add friend = On (Normal)
+- หน้า `/liff/services` ยังไม่ได้สร้าง (เปิดตอนนี้จะ 404)
