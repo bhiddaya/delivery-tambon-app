@@ -35,4 +35,4 @@
 - LIFF "บวรไทย บริการทั้งหมด" ช่อง บวรไทย (2011443365) สร้าง 3 ธ.ค. 2569
 - LIFF ID `2011443365-Lbfb9wYm` ลิงก์ `https://liff.line.me/2011443365-Lbfb9wYm`
 - ขนาด Full, endpoint `https://counsel.srv2091778.hstgr.cloud/liff/services`, scopes profile + chat_message.write (ปิดการย่อหน้าต่าง), Add friend = On (Normal)
-- หน้า `/liff/services` ยังไม่ได้สร้าง (เปิดตอนนี้จะ 404)
+- หน้า `/liff/services` = ภาพแบบของเจ้าของ + ปุ่มโปร่งใส (public/liff-services.html/.js) กดแล้วส่งคำสั่งเดิมเข้าแชท ปุ่มที่ยังไม่มีหลังบ้าน (งานของฉัน บัญชีของฉัน โหมดทำงาน) ขึ้นภาพปุ่มไว้ก่อน

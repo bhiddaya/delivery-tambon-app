@@ -628,7 +628,7 @@ const server = createServer(async (req, res) => {
   if (path === "/api/line/thailand" && req.method === "POST") return handleLineThailand(req, res);
   if (path === "/api/line/search" && req.method === "POST") return handleLineSearch(req, res);
   if (path === "/api/stt" && req.method === "POST") return handleStt(req, res);
-  const urlPath = path === "/" || path === "/nova" ? "/index.html" : path === "/lab" ? "/lab.html" : path === "/go" ? "/go.html" : path; // /nova = หน้าเดียวกัน แสดงแบบ NOVA
+  const urlPath = path === "/" || path === "/nova" ? "/index.html" : path === "/lab" ? "/lab.html" : path === "/go" ? "/go.html" : path === "/liff/services" ? "/liff-services.html" : path; // /nova = หน้าเดียวกัน แสดงแบบ NOVA
   if (urlPath === "/config.json") {
     res.writeHead(200, { "content-type": MIME[".json"], "cache-control": "no-store" });
     // elevenVoices: เลือกได้ทุกคน แต่ใช้จริงได้เฉพาะรหัสเจ้าของ (คนอื่นจะได้เสียง Gemini แทน)

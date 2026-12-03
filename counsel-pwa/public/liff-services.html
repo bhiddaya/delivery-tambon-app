@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d4a2a">
+<title>บวรไทย บริการทั้งหมด</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: #0d4a2a; font: 17px/1.5 "Leelawadee UI", Tahoma, system-ui, sans-serif; }
+  body { display: grid; place-items: center; min-height: 100vh; min-height: 100dvh; }
+  .board { position: relative; margin: 0 auto; aspect-ratio: 941 / 1672; width: min(100vw, calc(100vh * 941 / 1672)); width: min(100vw, calc(100dvh * 941 / 1672));
+    background: url(/assets/liff-services.webp) 0 0 / 100% 100% no-repeat; }
+  .board button { position: absolute; border: 0; padding: 0; background: transparent; border-radius: 14px; cursor: pointer; }
+  .board button:active, .board button:focus-visible { background: rgba(255, 255, 255, .28); outline: none; }
+  .board button.round { border-radius: 50%; }
+  dialog { width: min(92vw, 420px); border: 0; border-radius: 20px; padding: 20px; color: #183e38; }
+  dialog::backdrop { background: rgba(0, 0, 0, .5); }
+  dialog h2 { margin: 0 0 6px; font-size: 22px; color: #0d522d; }
+  dialog p { margin: 0 0 14px; white-space: pre-line; color: #536d66; }
+  .opts { display: grid; gap: 10px; }
+  .opts input { font: inherit; padding: 12px 14px; border: 2px solid #c9dcd1; border-radius: 12px; }
+  .opt, .close { font: inherit; font-weight: 600; min-height: 50px; border-radius: 14px; border: 0; background: #0d522d; color: #fff; }
+  .close { width: 100%; margin-top: 10px; background: #e8f0eb; color: #0d522d; }
+  .pic { width: 70%; margin: 0 auto; border-radius: 16px; background-repeat: no-repeat; }
+</style>
+</head>
+<body>
+<main class="board"></main>
+<dialog id="sheet">
+  <h2></h2>
+  <p></p>
+  <div class="opts"></div>
+  <form method="dialog"><button class="close">ปิด</button></form>
+</dialog>
+<script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+<script type="module" src="/liff-services.js"></script>
+</body>
+</html>
