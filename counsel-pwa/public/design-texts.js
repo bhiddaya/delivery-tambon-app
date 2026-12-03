@@ -87,3 +87,72 @@ const SKETCH_TEXT = {
   my: { heroTitle:"မင်္ဂလာပါ။", heroEyebrow:"JARVIS NOVA • မြန်မာ", heroIntro:"သင့်ဘာသာစကားနဲ့ စကားပြောကြမယ်။", conversationNav:"စကားပြောရန်", mainChoices:"စကားပြောရန် သို့မဟုတ် စိတ်ကြိုက်ပြင်ဆင်ရန်", novaVoice:"NOVA — အသံဖြင့် စကားပြောရန် ရွေးပါ", closePanel:"ပိတ်မည်" }
 };
 for (const [lang, strings] of Object.entries(SKETCH_TEXT)) Object.assign(DESIGN_TEXT[lang], strings);
+
+const SETTINGS_TEXT = {
+  th: { novaVoice:"NOVA — เลือกเรื่องแล้วพูด", conversationTitle:"NOVA สนทนาด้วยเสียง", conversationHint:"เลือกเรื่องที่ต้องการ แล้วเริ่มพูดได้เลย", settingsIntro:"เลือกปรับเฉพาะสิ่งที่ต้องการ", settingsTabDisplay:"ภาษาและหน้าจอ", settingsTabVoice:"เสียง", settingsTabAccess:"การใช้งาน", artworkHint:"เปิดหรือปิดภาพต้อนรับบนหน้าแรก", replyAudioHint:"ฟังคำตอบพร้อมอ่านข้อความบนหน้าจอ", accessInfo:"ใช้งานทั่วไปได้ทันที ใช้รหัสเจ้าของเมื่อต้องตั้งค่าเสียงส่วนตัว", settingsFootnote:"ตั้งค่าตามต้องการ แล้วกลับไปใช้งาน NOVA", settingsDone:"เรียบร้อย" },
+  en: { novaVoice:"NOVA — choose a topic and speak", conversationTitle:"NOVA voice conversation", conversationHint:"Choose a topic to start speaking.", settingsIntro:"Make this space comfortable for you.", settingsTabDisplay:"Language & display", settingsTabVoice:"Voice", settingsTabAccess:"Access", artworkHint:"Show or hide the welcome image.", replyAudioHint:"Listen to replies while reading on screen.", accessInfo:"General use is ready. The owner code gives access to personal voice settings.", settingsFootnote:"Adjust your preferences, then return to NOVA.", settingsDone:"Done" },
+  zh: { novaVoice:"NOVA — 选择话题开始说话", conversationTitle:"NOVA 语音对话", conversationHint:"选择话题，即可开始说话。", settingsIntro:"按你的习惯，轻松设置。", settingsTabDisplay:"语言与显示", settingsTabVoice:"语音", settingsTabAccess:"使用设置", artworkHint:"显示或隐藏首页欢迎图片。", replyAudioHint:"阅读屏幕文字时，也可以收听回答。", accessInfo:"普通功能可直接使用。主人代码用于个人语音设置。", settingsFootnote:"调整设置后，返回 NOVA。", settingsDone:"完成" },
+  hi: { novaVoice:"NOVA — विषय चुनें और बोलें", conversationTitle:"NOVA आवाज़ से बातचीत", conversationHint:"बात शुरू करने के लिए विषय चुनें।", settingsIntro:"अपनी सुविधा के अनुसार चुनें।", settingsTabDisplay:"भाषा और स्क्रीन", settingsTabVoice:"आवाज़", settingsTabAccess:"उपयोग", artworkHint:"मुख्य पृष्ठ का स्वागत चित्र दिखाएँ या छिपाएँ।", replyAudioHint:"स्क्रीन पर पढ़ते समय उत्तर सुनें।", accessInfo:"सामान्य उपयोग के लिए आप तैयार हैं। निजी आवाज़ की सेटिंग के लिए मालिक का कोड है।", settingsFootnote:"अपनी पसंद चुनें, फिर NOVA पर लौटें।", settingsDone:"हो गया" },
+  my: { novaVoice:"NOVA — အကြောင်းအရာရွေးပြီး ပြောပါ", conversationTitle:"NOVA အသံဖြင့် စကားပြောရန်", conversationHint:"အကြောင်းအရာရွေးပြီး စတင်ပြောနိုင်ပါပြီ။", settingsIntro:"သင့်အတွက် အဆင်ပြေသလို ပြင်ဆင်ပါ။", settingsTabDisplay:"ဘာသာနှင့်မျက်နှာပြင်", settingsTabVoice:"အသံ", settingsTabAccess:"အသုံးပြုမှု", artworkHint:"ပင်မစာမျက်နှာ၏ ကြိုဆိုပုံကို ပြပါ သို့မဟုတ် ဖျောက်ပါ။", replyAudioHint:"စာဖတ်ရင်း အဖြေကို နားထောင်ပါ။", accessInfo:"ပုံမှန်အသုံးပြုရန် အသင့်ဖြစ်ပါပြီ။ ကိုယ်ပိုင်အသံဆက်တင်အတွက် ပိုင်ရှင်ကုဒ်ကို သုံးပါ။", settingsFootnote:"စိတ်ကြိုက်ပြင်ဆင်ပြီး NOVA သို့ ပြန်သွားပါ။", settingsDone:"ပြီးပြီ" }
+};
+for (const [lang, strings] of Object.entries(SETTINGS_TEXT)) Object.assign(DESIGN_TEXT[lang], strings);
+
+const INSTALL_TEXT = {
+  "th": {
+    "pwaTitle": "เปิด NOVA ได้ในแตะเดียว",
+    "pwaHint": "เพิ่มไอคอนบนมือถือหรือ PC ไม่ต้องหาลิงก์อีก",
+    "pwaInstall": "ติดตั้ง NOVA",
+    "pwaHelpTitle": "ติดตั้ง NOVA ไว้บนหน้าจอ",
+    "pwaIos": "เปิดหน้านี้ใน Safari\n1. แตะปุ่มแชร์\n2. เลือก “เพิ่มไปยังหน้าจอโฮม”\n3. เปิด “เปิดเป็นเว็บแอป” หากมี แล้วแตะ “เพิ่ม”",
+    "pwaAndroid": "เปิดหน้านี้ใน Chrome\n1. แตะเมนู ⋮ ด้านขวาบน\n2. เลือก “ติดตั้งและสร้างทางลัด” หรือ “เพิ่มลงในหน้าจอหลัก”\n3. แตะ “ติดตั้ง” หรือ “เพิ่ม”\nครั้งต่อไปกดไอคอน NOVA บนหน้าจอได้เลย",
+    "pwaDesktop": "เปิดหน้านี้ใน Chrome\n1. คลิกเมนู ⋮ ด้านขวาบน\n2. เลือก “แคสต์ บันทึก และแชร์” → “ติดตั้งหน้าเป็นแอป”\n3. ยืนยัน “ติดตั้ง”\nหากต้องการไอคอนบนเดสก์ท็อป เปิด chrome://apps คลิกขวาที่ NOVA → “สร้างทางลัด”",
+    "pwaClose": "เข้าใจแล้ว",
+    "pwaInApp": "หน้านี้เปิดอยู่ในหน้าต่างของ LINE หรือแอปอื่น ซึ่งติดตั้งแอปไม่ได้\n1. แตะ “เปิดในเบราว์เซอร์” ด้านล่าง (หรือเมนู ⋯ แล้วเลือกเปิดในเบราว์เซอร์)\n2. ในหน้าที่เปิดใหม่ กด “ติดตั้ง NOVA” อีกครั้ง",
+    "pwaOpenBrowser": "เปิดในเบราว์เซอร์",
+    "pwaOpenChrome": "เปิดใน Chrome"
+  },
+  "en": {
+    "pwaTitle": "Open NOVA with one tap",
+    "pwaHint": "Add an icon to your phone or PC. No need to find the link.",
+    "pwaInstall": "Install NOVA",
+    "pwaHelpTitle": "Add NOVA to your screen",
+    "pwaIos": "Open this page in Safari.\n1. Tap Share.\n2. Choose Add to Home Screen.\n3. Turn on Open as Web App if shown, then tap Add.",
+    "pwaAndroid": "Open this page in Chrome.\n1. Tap the ⋮ menu.\n2. Choose Install app or Add to Home screen.\n3. Tap Install or Add.\nNext time, tap the NOVA icon on your screen.",
+    "pwaDesktop": "Open this page in Chrome.\n1. Click the ⋮ menu.\n2. Choose Cast, save, and share → Install page as app.\n3. Confirm Install.\nFor a desktop icon, open chrome://apps, right-click NOVA and choose Create shortcuts.",
+    "pwaClose": "Got it",
+    "pwaInApp": "This page is open inside LINE or another app, which cannot install apps.\n1. Tap Open in browser below (or the ⋯ menu, then Open in browser).\n2. On the new page, tap Install NOVA again.",
+    "pwaOpenBrowser": "Open in browser",
+    "pwaOpenChrome": "Open in Chrome"
+  },
+  "zh": {
+    "pwaTitle": "轻点一下，打开 NOVA",
+    "pwaHint": "在手机或电脑上添加图标，下次无需寻找链接。",
+    "pwaInstall": "安装 NOVA",
+    "pwaHelpTitle": "将 NOVA 添加到屏幕",
+    "pwaIos": "在 Safari 中打开此页。\n1. 点击“分享”。\n2. 选择“添加到主屏幕”。\n3. 如有“作为网页 App 打开”，请启用，然后点击“添加”。",
+    "pwaAndroid": "在 Chrome 中打开此页。\n1. 点击右上角 ⋮ 菜单。\n2. 选择“安装应用”或“添加到主屏幕”。\n3. 点击“安装”或“添加”。\n下次直接点击屏幕上的 NOVA 图标。",
+    "pwaDesktop": "在 Chrome 中打开此页。\n1. 点击右上角 ⋮ 菜单。\n2. 选择“投放、保存和分享”→“将网页安装为应用”。\n3. 确认安装。\n如需桌面图标，打开 chrome://apps，右键点击 NOVA，选择“创建快捷方式”。",
+    "pwaClose": "知道了"
+  },
+  "hi": {
+    "pwaTitle": "एक टैप से NOVA खोलें",
+    "pwaHint": "फ़ोन या PC पर आइकन जोड़ें। लिंक ढूँढने की ज़रूरत नहीं।",
+    "pwaInstall": "NOVA इंस्टॉल करें",
+    "pwaHelpTitle": "NOVA को अपनी स्क्रीन पर जोड़ें",
+    "pwaIos": "यह पेज Safari में खोलें।\n1. शेयर पर टैप करें।\n2. होम स्क्रीन पर जोड़ें चुनें।\n3. यदि दिखे तो वेब ऐप के रूप में खोलें चालू करें, फिर जोड़ें पर टैप करें।",
+    "pwaAndroid": "यह पेज Chrome में खोलें।\n1. ऊपर दाईं ओर ⋮ मेन्यू पर टैप करें।\n2. ऐप इंस्टॉल करें या होम स्क्रीन पर जोड़ें चुनें।\n3. इंस्टॉल करें या जोड़ें पर टैप करें।\nअगली बार स्क्रीन पर NOVA आइकन दबाएँ।",
+    "pwaDesktop": "यह पेज Chrome में खोलें।\n1. ऊपर दाईं ओर ⋮ मेन्यू पर क्लिक करें।\n2. कास्ट करें, सेव करें और शेयर करें → पेज को ऐप के तौर पर इंस्टॉल करें चुनें।\n3. इंस्टॉल की पुष्टि करें।\nडेस्कटॉप आइकन के लिए chrome://apps खोलें, NOVA पर राइट-क्लिक करके शॉर्टकट बनाएँ चुनें।",
+    "pwaClose": "समझ गया"
+  },
+  "my": {
+    "pwaTitle": "တစ်ချက်နှိပ်ရုံဖြင့် NOVA ဖွင့်ပါ",
+    "pwaHint": "ဖုန်း သို့မဟုတ် PC တွင် အိုင်ကွန်ထည့်ပါ။ လင့်ခ်ထပ်ရှာရန် မလိုပါ။",
+    "pwaInstall": "NOVA ထည့်သွင်းရန်",
+    "pwaHelpTitle": "NOVA ကို မျက်နှာပြင်တွင် ထည့်ပါ",
+    "pwaIos": "ဤစာမျက်နှာကို Safari ဖြင့်ဖွင့်ပါ။\n1. Share ကိုနှိပ်ပါ။\n2. Add to Home Screen ကိုရွေးပါ။\n3. Open as Web App ရှိပါက ဖွင့်ပြီး Add ကိုနှိပ်ပါ။",
+    "pwaAndroid": "ဤစာမျက်နှာကို Chrome ဖြင့်ဖွင့်ပါ။\n1. ညာဘက်အပေါ်ရှိ ⋮ မီနူးကိုနှိပ်ပါ။\n2. Install app သို့မဟုတ် Add to Home screen ကိုရွေးပါ။\n3. Install သို့မဟုတ် Add ကိုနှိပ်ပါ။\nနောက်တစ်ကြိမ် NOVA အိုင်ကွန်ကို တိုက်ရိုက်နှိပ်နိုင်ပါပြီ။",
+    "pwaDesktop": "ဤစာမျက်နှာကို Chrome ဖြင့်ဖွင့်ပါ။\n1. ညာဘက်အပေါ်ရှိ ⋮ မီနူးကိုနှိပ်ပါ။\n2. Cast, save, and share → Install page as app ကိုရွေးပါ။\n3. Install ကိုအတည်ပြုပါ။\nDesktop အိုင်ကွန်အတွက် chrome://apps ကိုဖွင့်ပြီး NOVA ကို ညာကလစ်နှိပ်ကာ Create shortcuts ကိုရွေးပါ။",
+    "pwaClose": "နားလည်ပါပြီ"
+  }
+};
+for (const [lang, strings] of Object.entries(INSTALL_TEXT)) Object.assign(DESIGN_TEXT[lang], strings);

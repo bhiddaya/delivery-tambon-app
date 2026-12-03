@@ -40,7 +40,6 @@ if (IS_NOVA) {
   startBtns.find((b) => b.dataset.mode === "dhamma").querySelector('.mode-title').dataset.t = "novaDhamma";
   // หน้า NOVA ไม่มีปุ่ม "ตอบไม่ถูก": รายงานถูกเก็บไว้เฉย ๆ ไม่มีระบบนำไปแก้เอง (เจ้าของให้เอาออก 25 พ.ย. 2569)
   for (const el of [$("wrong"), $("wrongFile"), document.querySelector('label[for="wrongFile"]')]) el.hidden = true;
-  $("plus").hidden = false; // ปุ่ม + แนบไฟล์หรือลิงก์ (แบบ NOVA บน PC)
   orbEl.hidden = false;
   orbEl.className = "idle";
 } else {
@@ -56,7 +55,6 @@ let autoUi = deviceLang;
 // เริ่มที่ค้นหาทั่วไทย ตรงกับช่องถามและปุ่มหน้าแรก (1 ธ.ค. 2569 เจ้าของถาม "ร้านอาหารใกล้ฉัน" โดยไม่เลือกหัวข้อ
 // แล้วได้คำตอบแบบปรึกษาปัญหาชีวิต เพราะเดิมเริ่มที่โหมดปรึกษา)
 let selectedMode = "search";
-let inputKind = "text";
 let pendingText = "";
 let starting = false;
 let sessionReady = false;
@@ -70,14 +68,13 @@ function applyTexts() {
   const selected = langSel.value === "auto" ? autoUi : langSel.value;
   ui = TEXT[selected] ? selected : "en";
   document.documentElement.lang = ui;
-  $("appManifest").href = IS_NOVA && ui === "th" ? "/manifest-thai.webmanifest" : "/manifest.json";
+  $("appManifest").href = IS_NOVA ? "/manifest-thai.webmanifest" : "/manifest.json";
   document.querySelectorAll("[data-t]").forEach((el) => (el.textContent = t(el.dataset.t)));
   greetingMarquee.refresh(ui === "th");
   document.querySelectorAll("[data-tp]").forEach((el) => (el.placeholder = t(el.dataset.tp)));
   document.querySelectorAll("[data-tl]").forEach((el) => (el.label = t(el.dataset.tl)));
   document.querySelectorAll("[data-ta]").forEach((el) => el.setAttribute("aria-label", t(el.dataset.ta)));
   if (controlsReady) { syncLanguageVoice(); refreshCommunication(); }
-  $("plus").setAttribute("aria-label", t("attachFile"));
   document.title = IS_NOVA && ui === "th" ? "JARVIS NOVA ไทย" : IS_NOVA ? "NOVA WEB" : t("title");
   if (IS_NOVA) {
     $("title").textContent = ["hi", "th"].includes(ui) ? "JARVIS NOVA" : "NOVA";
@@ -96,7 +93,6 @@ function followSpokenLanguage(text) {
   if (next !== ui) {
     autoUi = next;
     applyTexts();
-    resetQuick();
   }
 }
 langSel.onchange = () => {
@@ -205,14 +201,10 @@ function syncLanguageVoice() {
 }
 
 function refreshCommunication() {
-  $("textMode").disabled = $("voiceMode").disabled = starting || (!!ws && !sessionReady);
-  $("textMode").setAttribute("aria-pressed", String(inputKind === "text"));
-  $("voiceMode").setAttribute("aria-pressed", String(inputKind === "voice"));
-  $("voiceStart").hidden = inputKind !== "voice";
-  $("voiceStart").disabled = starting || (!!ws && !sessionReady);
-  $("voiceStart").dataset.listening = String(!!micStream);
-  $("voiceStart").textContent = t(micStream ? "voicePause" : sessionReady ? "voiceResume" : "voiceStart");
+  const busy = starting || (!!ws && !sessionReady);
+  $("novaVoice").setAttribute("aria-busy", String(busy));
   for (const button of startBtns) {
+    button.disabled = busy;
     button.classList.toggle("active", button.dataset.mode === selectedMode);
     button.setAttribute("aria-pressed", String(button.dataset.mode === selectedMode));
   }
@@ -231,30 +223,30 @@ async function ensurePlayback() {
   await playCtx.resume();
 }
 
-async function chooseInput(kind) {
-  inputKind = kind;
-  $("replyAudio").checked = kind === "voice";
-  if (kind === "text") { stopMic(); watchTalk(false); stopPlayback(true); }
-  else if (sessionReady) {
-    try { await ensurePlayback(); } catch (e) { $("replyAudio").checked = false; addLine("sys", micHelp(e)); }
-  }
+// NOVA opens the topic list; choosing a topic starts voice in that user gesture.
+async function beginVoiceConversation(mode) {
+  if (starting || (ws && !sessionReady)) return false;
+  if (ws && curMode !== mode) stop();
+  selectedMode = mode;
+  $("replyAudio").checked = true;
+  if (conversationDialog.open) conversationDialog.close();
   refreshCommunication();
-  if (kind === "text") textIn.focus();
-}
-$("textMode").onclick = () => chooseInput("text");
-$("voiceMode").onclick = () => chooseInput("voice");
-$("voiceStart").onclick = async () => {
-  if (starting) return;
-  if (!ws) return start(selectedMode, { microphone: true });
-  if (!sessionReady) return;
-  if (micStream) { stopMic(); watchTalk(false); refreshCommunication(); return; }
-  $("voiceStart").disabled = true;
+  if (!ws) return start(mode, { microphone: true });
+  // The same topic can resume a text session without a second connection.
+  starting = true;
+  refreshCommunication();
   try {
     await ensurePlayback();
-    if (await askMic()) { startMic(); watchTalk(true); }
-  } catch (e) { addLine("sys", micHelp(e)); }
-  refreshCommunication();
-};
+    if (!micStream && await askMic()) { startMic(); watchTalk(true); }
+    return !!micStream;
+  } catch (e) {
+    addLine("sys", micHelp(e));
+    return false;
+  } finally {
+    starting = false;
+    refreshCommunication();
+  }
+}
 $("replyAudio").onchange = async () => {
   if (!$("replyAudio").checked) { stopPlayback(true); return; }
   try { await ensurePlayback(); } catch (e) { $("replyAudio").checked = false; addLine("sys", micHelp(e)); }
@@ -270,31 +262,50 @@ $("fontSize").onchange = $("showArtwork").onchange = applyAppearance;
 document.querySelector(".settings-link").onclick = () => { $("settingsPanel").open = true; };
 const settingsDialog = $("settingsDialog");
 const conversationDialog = $("conversationPanel");
-function openSettings() {
+const settingsTabs = [...settingsDialog.querySelectorAll('[data-settings-tab]')];
+function selectSettingsTab(name, focus = false) {
+  if (!settingsTabs.some(button => button.dataset.settingsTab === name)) name = "display";
+  for (const button of settingsTabs) {
+    const active = button.dataset.settingsTab === name;
+    button.setAttribute("aria-selected", String(active));
+    button.tabIndex = active ? 0 : -1;
+    $(button.getAttribute("aria-controls")).hidden = !active;
+    if (active && focus) button.focus();
+  }
+}
+settingsTabs.forEach((button, index) => {
+  button.onclick = () => selectSettingsTab(button.dataset.settingsTab);
+  button.onkeydown = (event) => {
+    const next = event.key === "ArrowRight" ? (index + 1) % settingsTabs.length
+      : event.key === "ArrowLeft" ? (index + settingsTabs.length - 1) % settingsTabs.length
+      : event.key === "Home" ? 0 : event.key === "End" ? settingsTabs.length - 1 : -1;
+    if (next < 0) return;
+    event.preventDefault();
+    selectSettingsTab(settingsTabs[next].dataset.settingsTab, true);
+  };
+});
+function openSettings(tab = "display") {
+  selectSettingsTab(typeof tab === "string" ? tab : "display");
   if (conversationDialog.open) conversationDialog.close();
   $("settingsPanel").open = true;
   if (!settingsDialog.open) settingsDialog.showModal();
 }
-function openConversation(voice = false) {
+function openConversation() {
   if (settingsDialog.open) settingsDialog.close();
-  if (voice) chooseInput("voice");
   if (!conversationDialog.open) conversationDialog.showModal();
-  if (voice) $("voiceStart").focus();
 }
 document.querySelector(".settings-link").onclick = openSettings;
 $("settingsButton").onclick = openSettings;
-$("conversationButton").onclick = () => openConversation();
-$("novaVoice").onclick = () => openConversation(true);
+$("novaVoice").onclick = () => openConversation();
 $("settingsPanel").addEventListener("toggle", () => {
   if (!$("settingsPanel").open) return;
-  if (!settingsDialog.open) openSettings();
-  if ($("accessPanel").open) tokenIn.focus();
+  if (!settingsDialog.open) openSettings($("accessPanel").open ? "access" : "display");
+  if ($("accessPanel").open && !$("settings-view-access").hidden) tokenIn.focus();
 });
 settingsDialog.addEventListener("close", () => { $("settingsPanel").open = false; });
 document.querySelectorAll("[data-close]").forEach((button) => {
   button.onclick = () => $(button.dataset.close).close();
 });
-$("voiceStart").addEventListener("click", () => { if (conversationDialog.open) conversationDialog.close(); });
 applyAppearance();
 controlsReady = true;
 syncLanguageVoice(); refreshCommunication();
@@ -784,8 +795,6 @@ async function start(mode, { microphone = false } = {}) {
   if (mode === "interpret") addLine("sys", t("interpretHow", ...pairSels.map((s) => s.selectedOptions[0].text)));
   curMode = mode;
   startBtns.forEach(b => b.classList.toggle('active', b.dataset.mode === mode));
-  // แปลสด: ซ่อนคำถามตัวอย่างและคำถามต่อ ไม่งั้นคำถามธรรมะที่กดจะถูกแปลทั้งหมด
-  quickRow.hidden = !IS_NOVA || mode === "interpret";
   const scheme = location.protocol === "https:" ? "wss" : "ws";
   ws = new WebSocket(`${scheme}://${location.host}/ws`);
   const ear = $("earBox").hidden ? "gemini" : $("ear").value;
@@ -808,17 +817,11 @@ async function start(mode, { microphone = false } = {}) {
   return true;
 }
 
-startBtns.forEach((b) => (b.onclick = () => {
-  selectedMode = b.dataset.mode;
-  quickRow.hidden = !IS_NOVA || selectedMode === "interpret";
-  refreshCommunication();
-  if (conversationDialog.open) conversationDialog.close();
-  textIn.focus();
-}));
+startBtns.forEach((b) => (b.onclick = () => beginVoiceConversation(b.dataset.mode)));
 if (!IS_NOVA && DEEP_MODES.includes(deepMode)) selectedMode = deepMode;
 refreshCommunication();
-// ลิงก์จากเมนูต่างชาติ: ?q=places|price ใส่ข้อความตัวอย่างในช่องพิมพ์ (ไม่ส่งเอง), ?voice=1 เลือก "ใช้เสียง" ไว้ให้
-// (เปิดไมค์ได้ต่อเมื่อผู้ใช้แตะ "เริ่มพูด" เอง ตามกติกาของเบราว์เซอร์)
+// ลิงก์จากเมนูต่างชาติ: ?q=places|price ใส่ข้อความในช่องพิมพ์ (ไม่ส่งเอง), ?voice=1 เปิดรายการหัวข้อ
+// เปิดไมค์หลังผู้ใช้เลือกหัวข้อเท่านั้น
 function urlStart(search) {
   const p = new URLSearchParams(search);
   const q = { places: "qPlaces", price: "qPrice" }[p.get("q")];
@@ -826,7 +829,7 @@ function urlStart(search) {
   return p.get("voice") === "1";
 }
 // ↑ urlStart
-if (urlStart(location.search)) chooseInput("voice");
+if (urlStart(location.search)) openConversation();
 
 // เตือนก่อนกดเริ่ม: เปิดในแอปอื่น หรือเคยปฏิเสธสิทธิ์ไมค์ไว้
 if (IN_APP) addLine("sys", micHelp());
@@ -843,7 +846,6 @@ function stop() {
   startBtns.forEach(b => b.classList.remove('active'));
   clearInterval(idleTimer);
   const socket = ws; ws = null; socket?.close();
-  quickRow.hidden = !IS_NOVA || selectedMode === "interpret";
   stopMic();
   stopPlayback();
   playCtx?.close();
@@ -871,7 +873,6 @@ function transmitText(text) {
   addLine("me", text);
   touch();
   if (textIn.value.trim() === text) textIn.value = "";
-  suggestFollowups(text);
 }
 async function sendText(text) {
   if (!text || starting || pendingText || (ws && !sessionReady)) return;
@@ -885,118 +886,7 @@ $("form").onsubmit = (e) => {
   sendText(textIn.value.trim());
 };
 
-// คำถามเริ่มต้น 3 ข้อ แล้วเปลี่ยนเป็นคำถามต่อเนื่องหลังถามแต่ละข้อ (เฉพาะหน้า NOVA)
-const quickRow = $("quickQs");
-quickRow.hidden = !IS_NOVA;
-const quickBtns = [...quickRow.querySelectorAll("button")];
-let quickSeq = 0;
-function setQuick(list) {
-  quickBtns.forEach((b, i) => (b.textContent = list[i] || ""));
-}
-function resetQuick() {
-  setQuick(TEXT[ui].quickStart || TEXT.th.quickStart);
-}
-// แยก JSON array ของคำถาม 3 ข้อจากคำตอบของ Haiku ถ้าไม่ครบคืน [] (ปุ่มเดิมยังอยู่)
-function parseFollowups(text) {
-  const m = String(text || "").match(/\[[\s\S]*\]/);
-  if (!m) return [];
-  let arr;
-  try { arr = JSON.parse(m[0]); } catch { return []; }
-  const out = [];
-  for (const s of Array.isArray(arr) ? arr : []) {
-    const q = typeof s === "string" ? s.trim() : "";
-    if (q && q.length <= 60 && !out.includes(q)) out.push(q);
-  }
-  return out.length >= 3 ? out.slice(0, 3) : [];
-}
-// คำสั้นหรือแท็กเสียงที่หูถอดมา ("ครับ", "はい 。", "[laughs]") ไม่ใช่คำถาม: ไม่เสนอคำถามต่อ ปุ่มเดิมอยู่ต่อ
-const isQuestion = (text) => (String(text).replace(/\[[^\]]*\]/g, "").match(/[\p{L}\p{N}]/gu) || []).length >= 6;
-// คำถามต่อเนื่องเป็นภาษาที่เลือก (อัตโนมัติ = ภาษาหน้าจอ) ไม่ตามภาษาของคำถาม
-// (28 พ.ย. 2569 NOVA บน PC ถอด "ครับ" เป็น "はい 。" แล้วปุ่มกลายเป็นภาษาญี่ปุ่น)
-const followupLang = () =>
-  langSel.value === "auto" ? ui : langSel.value;
-// ขอ Haiku เสนอ 3 คำถามที่หัวข้อใกล้เคียงกับคำถามนี้ (ใช้รหัสเจ้าของเหมือนหน้า NOVA)
-async function suggestFollowups(question) {
-  if (!isQuestion(question)) return;
-  const seq = ++quickSeq;
-  const token = tokenIn.value.trim();
-  if (!IS_NOVA || !token || curMode === "interpret") return; // แปลสดไม่ต้องเสนอคำถามต่อ
-  try {
-    const res = await fetch("/api/read", {
-      method: "POST",
-      headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
-      body: JSON.stringify({ system: `${t("followupSys")} Language: ${followupLang()}.`, parts: [{ type: "text", text: `คำถาม: ${question}` }], max_tokens: 1000 }),
-    });
-    if (!res.ok) return;
-    const items = parseFollowups((await res.json()).text);
-    if (items.length && seq === quickSeq) setQuick(items);
-  } catch {}
-}
-quickBtns.forEach((b) => (b.onclick = () => {
-  const text = b.textContent;
-  if (!text) return;
-  textIn.value = text;
-  if (conversationDialog.open) conversationDialog.close();
-  sendText(text);
-}));
-langSel.addEventListener("change", resetQuick);
-resetQuick();
-
-// เปิดหน้า NOVA ทุกครั้ง: ให้ Haiku ตั้งคำถามตัวอย่างใหม่ 3 ข้อ ไม่ซ้ำกับที่เคยขึ้นบนหน้านี้ (จำไว้ 30 ข้อ)
-const NOVA_ASKED_KEY = "novaAsked";
-function askedBefore() {
-  try {
-    return JSON.parse(readStore(NOVA_ASKED_KEY) || "[]");
-  } catch {
-    return [];
-  }
-}
-async function freshQuestions() {
-  const token = tokenIn.value.trim();
-  if (!IS_NOVA || !token) return;
-  const seq = ++quickSeq;
-  const avoid = askedBefore();
-  try {
-    const res = await fetch("/api/read", {
-      method: "POST",
-      headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
-      body: JSON.stringify({ system: t("freshSys"), parts: [{ type: "text", text: avoid.length ? `ไม่ซ้ำกับ: ${avoid.join(" | ")}` : "เริ่มได้เลย" }], max_tokens: 1000 }),
-    });
-    if (!res.ok) return;
-    const items = parseFollowups((await res.json()).text);
-    if (!items.length || seq !== quickSeq) return; // คนกดคำถามไปแล้ว ไม่ทับ
-    setQuick(items);
-    try {
-      localStorage.setItem(NOVA_ASKED_KEY, JSON.stringify([...items, ...avoid].slice(0, 30)));
-    } catch {}
-  } catch {}
-}
-freshQuestions();
-
-// ปุ่ม + (หน้า NOVA): แนบไฟล์ให้ NOVA อ่าน หรือวางลิงก์ลงช่องพิมพ์พร้อมคำขอสรุป แก้คำขอได้ก่อนกดส่ง
-$("plus").onclick = () => ($("plusMenu").hidden = !$("plusMenu").hidden);
-$("addLink").onclick = () => {
-  $("plusMenu").hidden = true;
-  const url = (prompt(t("linkAsk")) || "").trim();
-  if (!url) return;
-  textIn.value = t("linkPrefill", url);
-  textIn.focus();
-};
-$("attachFile").onclick = () => {
-  $("plusMenu").hidden = true;
-  if (!ws || ws.readyState !== WebSocket.OPEN) return addLine("sys", t("startFirst"));
-  $("attach").click();
-};
-$("attach").onchange = () => {
-  const picked = $("attach").files[0];
-  $("attach").value = "";
-  if (!picked) return;
-  if (picked.size > 10 * 1024 * 1024) return addLine("sys", t("fileTooBig"));
-  if (!ws || ws.readyState !== WebSocket.OPEN) return addLine("sys", t("startFirst"));
-  const r = new FileReader();
-  r.onload = () => ws?.send(JSON.stringify({ type: "file", name: picked.name, mime: picked.type, data: String(r.result).split(",")[1] }));
-  r.readAsDataURL(picked);
-};
+// คำถามเริ่มต้น 3 ข้อ: นำออกตามคำขอเจ้าของ 4 ธ.ค. 2569
 
 // ตอบไม่ถูก: ส่งคำตอบล่าสุด คำถามก่อนหน้า ที่มา และคำตอบที่ถูก (ถ้าผู้ใช้พิมพ์) ไปเก็บไว้ใช้ปรับ prompt
 $("wrong").onclick = async () => {
@@ -1169,7 +1059,7 @@ $("saveReply").onclick = saveLatestReply;
 
 pwaUI = setupPwa({
   button: $("installApp"), panel: $("pwaInstall"), help: $("pwaHelp"), getText: t,
-  enabled: () => IS_NOVA && ui === "th" && window.isSecureContext,
+  enabled: () => IS_NOVA && window.isSecureContext,
 });
 for (const event of ["online", "offline"]) window.addEventListener(event, () => {
   $("offlineNotice").hidden = navigator.onLine;
