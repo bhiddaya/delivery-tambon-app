@@ -419,3 +419,16 @@ body.sketch-layout .home-install #installApp:disabled{cursor:wait;opacity:.65}
 .home-install #installApp svg{width:19px;height:19px;flex-shrink:0}
 #pwaHelp p{white-space:pre-line}
 @media(max-width:480px){body.sketch-layout #pwaInstall.home-install{flex-wrap:wrap;gap:10px;margin-bottom:12px;padding:12px}body.sketch-layout .home-install img{width:36px;height:36px}body.sketch-layout .home-install strong{font-size:14px}body.sketch-layout .home-install #installApp{width:100%;max-width:none}}
+/* มือถือขณะคุย: ให้พื้นที่คำตอบมากที่สุด (เจ้าของขอ 4 ธ.ค. 69) ซ่อนคำทักทาย ย่อปุ่ม คำถามต่อเนื่องเป็นแถวเดียวเลื่อนข้าง */
+@media(max-width:760px){
+ body.sketch-layout main:has(#log:not(:empty)){padding:6px 6px max(6px,env(safe-area-inset-bottom))}
+ body.sketch-layout .welcome-shell:has(#log:not(:empty)){padding:8px;border-radius:18px}
+ body.sketch-layout .welcome-shell:has(#log:not(:empty)) .hero{display:none}
+ body.sketch-layout .welcome-shell:has(#log:not(:empty)) .main-choices{padding:0 0 4px;justify-content:flex-end}
+ body.sketch-layout .welcome-shell:has(#log:not(:empty)) .main-choices button{flex:0 0 auto;min-height:40px;padding:6px 14px;font-size:14px}
+ body.sketch-layout #log{margin:0 0 4px;padding:2px 0}
+ #log p{max-width:94%;padding:10px 12px}#log .bot{max-width:100%}
+ body.sketch-layout .chat-actions{padding:0 0 4px}body.sketch-layout .chat-actions button{min-height:36px;padding:4px 12px;font-size:13px}
+ #quickQs{flex-wrap:nowrap;overflow-x:auto;margin:4px 0 0;padding-bottom:2px;scrollbar-width:none}
+ #quickQs button{flex:0 0 auto;white-space:nowrap;min-height:40px;padding:6px 12px}
+}

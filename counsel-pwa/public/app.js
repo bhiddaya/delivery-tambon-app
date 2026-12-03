@@ -115,6 +115,7 @@ let sources = [];
 // บันทึกคำตอบลงมือถือ: เก็บเสียง (base64 PCM 24kHz) ข้อความ และที่มาของแต่ละคำตอบไว้ในหน้านี้เท่านั้น ไม่ส่งไปเซิร์ฟเวอร์
 const newReply = (question = "") => ({ question, answer: "", textParts: [], sources: [], pcm: [] });
 let curReply = newReply();
+let followTimer = 0; // คำตอบหยุดมา 3 วินาที = จบแล้ว จึงขอคำถามต่อเนื่อง
 let lastReply = null;
 const hasContent = (r) => !!r && (r.answer.trim() !== "" || r.pcm.length > 0);
 function startReply(question) {
@@ -127,6 +128,8 @@ function appendAnswer(text, restore = false) {
   else curReply.textParts.push({ text, restore });
   curReply.answer = curReply.textParts.map((p) => p.restore ? unsay(p.text) : p.text).join("");
   $("saveReply").disabled = !hasContent(curReply);
+  clearTimeout(followTimer);
+  followTimer = setTimeout(askFollowups, 3000);
 }
 
 const readStore = (key) => {
@@ -431,7 +434,6 @@ function addLine(kind, text, restore = false) {
     logEl.scrollTop = logEl.scrollHeight;
     return;
   }
-  if (kind === "bot") askFollowups(lastQuestion());
   const p = document.createElement("p");
   p.className = kind;
   p.dataset.restore = String(restore);
@@ -874,6 +876,7 @@ function transmitText(text) {
   if (!ws || !sessionReady || ws.readyState !== WebSocket.OPEN) return;
   followSpokenLanguage(text);
   ws.send(JSON.stringify({ type: "text", text }));
+  startReply(text); // ข้อความพิมพ์ไม่มีคำถอดเสียงกลับมา: เริ่มคำตอบใหม่ตรงนี้
   addLine("me", text);
   touch();
   if (textIn.value.trim() === text) textIn.value = "";
@@ -890,21 +893,19 @@ $("form").onsubmit = (e) => {
   sendText(textIn.value.trim());
 };
 
-// คำถามต่อเนื่อง 3 ข้อเหนือช่องพิมพ์ (เจ้าของขอ 4 ธ.ค. 69 แบบ NOVA บน PC): คำตอบเริ่มขึ้นจอ = ขอจากเซิร์ฟเวอร์เป็นภาษาหน้าจอ
+// คำถามต่อเนื่อง 3 ข้อเหนือช่องพิมพ์ (เจ้าของขอ 4 ธ.ค. 69 แบบ NOVA บน PC): คำตอบจบ = ขอจากเซิร์ฟเวอร์เป็นภาษาหน้าจอ
+// ส่งคำถาม คำตอบ และคำถามแรกของเรื่อง (คำถามที่ผู้ใช้ถามเอง ไม่ใช่ปุ่ม) ให้คำถามต่อเนื่องอยู่ในเรื่องเดิม
 // กดแล้วส่งเหมือนพิมพ์ ชุดเดิมอยู่จนชุดใหม่มา (โหมดแปลไม่มี เซิร์ฟเวอร์ตอบว่าง)
 const quickRow = $("quickQs");
 let followupFor = "";
-function lastQuestion() {
-  for (let el = logEl.lastElementChild; el; el = el.previousElementSibling) {
-    if (el.className === "bot") return ""; // คำตอบนี้ขึ้นจอแล้ว ขอไปแล้ว
-    if (el.className === "user" || el.className === "me") return el._rawText || el.textContent;
-  }
-  return "";
-}
-function askFollowups(question) {
+let firstQuestion = "";
+let pickedFollowup = "";
+function askFollowups() {
+  const { question, answer } = curReply;
   if (!question || question === followupFor || !ws || ws.readyState !== WebSocket.OPEN) return;
+  if (question !== pickedFollowup) firstQuestion = question;
   followupFor = question;
-  ws.send(JSON.stringify({ type: "followups", question, lang: ui }));
+  ws.send(JSON.stringify({ type: "followups", question, answer: answer.slice(0, 1500), first: firstQuestion, lang: ui }));
 }
 function showFollowups(items, question) {
   if (question !== followupFor.slice(0, 500) || !items.length) return; // คำตอบของคำถามเก่า
@@ -912,7 +913,10 @@ function showFollowups(items, question) {
     const b = document.createElement("button");
     b.type = "button";
     b.textContent = q;
-    b.onclick = () => sendText(q);
+    b.onclick = () => {
+      pickedFollowup = q;
+      sendText(q);
+    };
     return b;
   }));
   quickRow.hidden = false;

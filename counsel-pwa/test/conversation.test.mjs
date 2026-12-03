@@ -35,7 +35,7 @@ function harness({token='test-only',language='th',online=true,mic=true,nova=true
     WebSocket:Socket, updateSpeed:()=>{},voiceOnlyIn:{checked:false},gate:{},GATE:{},
     touch:()=>{}, setInterval:()=>1,idleTimer:null,checkIdle:()=>{},
     document:{body:{dataset:{}}},startMic:()=>{},watchTalk:()=>{},
-    textIn:{value:''},followSpokenLanguage:()=>{},suggestFollowups:()=>{},URLSearchParams};
+    textIn:{value:''},followSpokenLanguage:()=>{},suggestFollowups:()=>{},startReply:()=>{},URLSearchParams};
   vm.runInNewContext(handlers,c);
   return {c,calls,$};
 }

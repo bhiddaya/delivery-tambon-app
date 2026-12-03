@@ -908,7 +908,7 @@ wss.on("connection", (ws, req) => {
       // หน้าเว็บขอคำถามต่อเนื่อง 3 ข้อหลังผู้ใช้ถาม (ไม่เกิน 40 ครั้งต่อการเชื่อมต่อ กันค่าใช้จ่าย)
       if (followAsked++ >= 40) return;
       const question = String(msg.question || "").slice(0, 500);
-      const items = await followups(question, { mode: chatMode, lang: langOf(msg.lang) || lang });
+      const items = await followups(question, { mode: chatMode, lang: langOf(msg.lang) || lang, answer: msg.answer, first: msg.first });
       return items.length ? send({ type: "followups", items, question }) : undefined;
     }
 

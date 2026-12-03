@@ -32,3 +32,19 @@ test("asks in the screen language, tries the next model, skips interpret mode", 
   assert.deepEqual(await suggest("แปลประโยคนี้ให้หน่อยนะ", { mode: "interpret", lang: "th" }), []);
   assert.equal(calls.length, 2);
 });
+
+test("sends the answer and the first question so follow-ups stay on the subject", async () => {
+  let body;
+  const fetchFn = async (url, init) => {
+    body = JSON.parse(init.body);
+    return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: '["ก?","ข?","ค?"]' }] } }] }));
+  };
+  const suggest = createFollowups({ keys: createKeyPicker("free", ""), fetchFn, models: ["m1"] });
+  await suggest("ควรซื้อทองเก็บไว้ช่วงนี้ไหม", { mode: "search", lang: "th", answer: "ทองแท่งบาทละ 45,000 [S1] บาท", first: "ราคาทองวันนี้เท่าไหร่" });
+  const user = body.contents[0].parts[0].text;
+  assert.match(user, /started with: ราคาทองวันนี้เท่าไหร่/);
+  assert.match(user, /Answer: ทองแท่งบาทละ 45,000 บาท/);
+  assert.match(body.systemInstruction.parts[0].text, /exact subject.*started with/);
+  await suggest("ราคาทองวันนี้เท่าไหร่", { mode: "search", lang: "th", first: "ราคาทองวันนี้เท่าไหร่" });
+  assert.doesNotMatch(body.contents[0].parts[0].text, /started with|Answer:/);
+});
