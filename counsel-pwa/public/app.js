@@ -431,6 +431,7 @@ function addLine(kind, text, restore = false) {
     logEl.scrollTop = logEl.scrollHeight;
     return;
   }
+  if (kind === "bot") askFollowups(lastQuestion());
   const p = document.createElement("p");
   p.className = kind;
   p.dataset.restore = String(restore);
@@ -696,6 +697,9 @@ function handle(msg) {
         addLine("sys", t("voiceNeed"));
       }
       break;
+    case "followups":
+      showFollowups(msg.items || [], msg.question || "");
+      break;
     case "user_text":
       followSpokenLanguage(msg.text);
       startReply(msg.text);
@@ -885,6 +889,34 @@ $("form").onsubmit = (e) => {
   e.preventDefault();
   sendText(textIn.value.trim());
 };
+
+// คำถามต่อเนื่อง 3 ข้อเหนือช่องพิมพ์ (เจ้าของขอ 4 ธ.ค. 69 แบบ NOVA บน PC): คำตอบเริ่มขึ้นจอ = ขอจากเซิร์ฟเวอร์เป็นภาษาหน้าจอ
+// กดแล้วส่งเหมือนพิมพ์ ชุดเดิมอยู่จนชุดใหม่มา (โหมดแปลไม่มี เซิร์ฟเวอร์ตอบว่าง)
+const quickRow = $("quickQs");
+let followupFor = "";
+function lastQuestion() {
+  for (let el = logEl.lastElementChild; el; el = el.previousElementSibling) {
+    if (el.className === "bot") return ""; // คำตอบนี้ขึ้นจอแล้ว ขอไปแล้ว
+    if (el.className === "user" || el.className === "me") return el._rawText || el.textContent;
+  }
+  return "";
+}
+function askFollowups(question) {
+  if (!question || question === followupFor || !ws || ws.readyState !== WebSocket.OPEN) return;
+  followupFor = question;
+  ws.send(JSON.stringify({ type: "followups", question, lang: ui }));
+}
+function showFollowups(items, question) {
+  if (question !== followupFor.slice(0, 500) || !items.length) return; // คำตอบของคำถามเก่า
+  quickRow.replaceChildren(...items.map((q) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = q;
+    b.onclick = () => sendText(q);
+    return b;
+  }));
+  quickRow.hidden = false;
+}
 
 // ไมค์ในช่องพิมพ์ (เจ้าของขอ 4 ธ.ค. 69): พูดแทนพิมพ์ ใช้ระบบฟังเสียงในมือถือ/เบราว์เซอร์ (ฟรี) ได้ข้อความแล้วส่งเหมือนพิมพ์
 // เบราว์เซอร์ที่ไม่มีระบบฟังเสียงจะไม่เห็นปุ่มนี้ (ยังกดปุ่ม NOVA คุยด้วยเสียงได้)

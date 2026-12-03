@@ -44,6 +44,7 @@ import { pronounceWords, sayWords, startPronounceSync, syncPronounceNow } from "
 import { createKeyPicker, isOutOfCredits } from "./gemini-keys.mjs";
 import { createFx } from "./fx.mjs";
 import { createThailandAsk } from "./thailand.mjs";
+import { createFollowups } from "./followups.mjs";
 import { MAX_FILE, READ_FILE_TOOL, READ_LINK_TOOL, createLinkReader, toContent } from "./links.mjs";
 import { createSpeakerGate, createVoiceprints } from "./voiceprints.mjs";
 
@@ -392,6 +393,7 @@ const lineSearchLimiter = createDailyLimiter(500); // แยกจากโค�
 // POST /api/line/thailand (n8n, กุญแจ LINE): ปุ่ม/คำพูด "ค้นหาทั่วไทย" ในแชท LINE -> { text, fallback }
 // คีย์ฟรีก่อน หมดแล้วคีย์เสียเงิน แยกจากของการคุยสด (โควตาค้นหาไม่ลากการคุยสดไปคีย์เสียเงิน)
 const thailand = createThailandAsk({ keys: createKeyPicker(config.geminiApiKey, config.geminiApiKeyPaid) });
+const followups = createFollowups({ keys: createKeyPicker(config.geminiApiKey, config.geminiApiKeyPaid) }); // คำถามต่อเนื่องบนหน้าเว็บ
 async function handleLineThailand(req, res) {
   if (!config.lineToken || bearer(req) !== config.lineToken) return reply(res, 401, { error: "กุญแจไม่ถูกต้อง" });
   let d;
@@ -664,6 +666,8 @@ wss.on("connection", (ws, req) => {
   let authed = false;
   let elevenEar = false; // หู ElevenLabs (รหัสเจ้าของ)
   let lang = null; // ภาษาสนทนาที่ผู้ใช้เลือก (null = ตามภาษาที่พูด)
+  let chatMode = null; // โหมดของการเชื่อมต่อนี้ ใช้ตั้งคำถามต่อเนื่อง
+  let followAsked = 0;
   let interpreting = false; // โหมดแปลสด: หน้าเว็บส่ง utterance_start / utterance_end
   let crisisText = config.crisisMessage;
   let utter = []; // เสียงของประโยคที่กำลังพูด
@@ -711,6 +715,7 @@ wss.on("connection", (ws, req) => {
       const person = guest ? "ผู้เยี่ยมชม" : await whoIs(msg.token);
       if (!person) return send({ type: "error", message: "โทเค็นไม่ถูกต้อง" });
       const mode = MODES[msg.mode] ? msg.mode : "counsel";
+      chatMode = mode;
       if (mode === "nova" && !isOwner) {
         return send({ type: "error", message: "หน้า NOVA ใช้รหัสเจ้าของเท่านั้น" });
       }
@@ -897,6 +902,14 @@ wss.on("connection", (ws, req) => {
     if (msg.type === "speaker_check") {
       // ติ๊ก/เลิกติ๊ก "เฉพาะคนที่จำ" ระหว่างคุย มีผลประโยคถัดไป
       return send({ type: "speaker_check", on: await setSpeakerCheck(msg.on === true) });
+    }
+
+    if (msg.type === "followups") {
+      // หน้าเว็บขอคำถามต่อเนื่อง 3 ข้อหลังผู้ใช้ถาม (ไม่เกิน 40 ครั้งต่อการเชื่อมต่อ กันค่าใช้จ่าย)
+      if (followAsked++ >= 40) return;
+      const question = String(msg.question || "").slice(0, 500);
+      const items = await followups(question, { mode: chatMode, lang: langOf(msg.lang) || lang });
+      return items.length ? send({ type: "followups", items, question }) : undefined;
     }
 
     if (!session) return send({ type: "error", message: "ยังไม่ได้เชื่อมต่อกับโมเดล" });
