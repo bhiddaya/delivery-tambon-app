@@ -8,7 +8,7 @@ export const LOCALES = {
     "voiceLabel": "回复语音（开始前选择）",
     "speedLabel": "语速",
     "speedGemini": "Gemini 语音不支持调速；请选择 Paxa 或 ElevenLabs",
-    "lengthLabel": "回答长度（开始前选择）",
+    "lengthLabel": "回答长度",
     "len1": "1 极短（1–2句）",
     "len2": "2 简短（2–3句）",
     "len3": "3 适中（4–5句）",

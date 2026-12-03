@@ -668,6 +668,8 @@ wss.on("connection", (ws, req) => {
   let lang = null; // ภาษาสนทนาที่ผู้ใช้เลือก (null = ตามภาษาที่พูด)
   let chatMode = null; // โหมดของการเชื่อมต่อนี้ ใช้ตั้งคำถามต่อเนื่อง
   let followAsked = 0;
+  let changeLength = null; // ปรับความยาวคำตอบระหว่างคุย (ตั้งตอนเริ่มคุย)
+  let swapping = false; // กำลังเปลี่ยน Gemini session เพื่อใช้ความยาวใหม่
   let interpreting = false; // โหมดแปลสด: หน้าเว็บส่ง utterance_start / utterance_end
   let crisisText = config.crisisMessage;
   let utter = []; // เสียงของประโยคที่กำลังพูด
@@ -785,25 +787,25 @@ wss.on("connection", (ws, req) => {
       // ความยาวคำตอบ 1-5 ที่ผู้ใช้เลือกบนหน้าเว็บ (2 = เท่าเดิม): Haiku เขียนตามระดับ
       // ส่วนคำตอบที่ Gemini เขียนเอง (หน้า NOVA, ปรึกษา+เสียง Gemini) ใส่กติกาความยาวต่อท้าย prompt
       // (ไม่ใส่ในโหมดที่ Gemini แค่อ่านคำตอบของ Haiku เพราะจะไปย่อคำตอบ)
-      const length = Math.min(5, Math.max(1, Math.round(Number(msg.length) || 2)));
-      const L = lengthOf(length);
-      const lengthNote =
-        length === 2
+      let length = Math.min(5, Math.max(1, Math.round(Number(msg.length) || 2)));
+      const lengthNote = (level = length, L = lengthOf(level)) =>
+        level === 2
           ? ""
-          : `\n\nความยาวคำตอบที่ผู้ใช้เลือก: ระดับ ${length} จาก 5 (${L.say}${L.list ? " ตอบเป็นข้อได้เมื่อคำตอบเป็นรายการ" : ""}) ใช้แทนกติกาความยาวด้านบน`;
+          : `\n\nความยาวคำตอบที่ผู้ใช้เลือก: ระดับ ${level} จาก 5 (${L.say}${L.list ? " ตอบเป็นข้อได้เมื่อคำตอบเป็นรายการ" : ""}) ใช้แทนกติกาความยาวด้านบน`;
       // เพศของเสียงที่จะได้ยินจริง (Paxa/ElevenLabs ถ้าเลือก ไม่งั้นเสียง Gemini) -> คำลงท้ายครับ/ค่ะ ให้ตรง
       const speaker = await voiceGender(paxaVoice || voice);
-      const systemPrompt = pair
+      const buildPrompt = async () => pair
         ? interpretPrompt(...pair) + geminiSpeakerRule(speaker)
         : (mode === "nova"
-          ? NOVA_PROMPT + todayTh() + lengthNote
+          ? NOVA_PROMPT + todayTh() + lengthNote()
           : mode === "search"
-          ? SEARCH_PROMPT + todayTh() + lengthNote
+          ? SEARCH_PROMPT + todayTh() + lengthNote()
           : haiku
             ? READERS[mode]
-            : voiceCounselPrompt(await readPrompt("counsel")) + (searchTeachings ? COUNSEL_RULES : "") + lengthNote) +
+            : voiceCounselPrompt(await readPrompt("counsel")) + (searchTeachings ? COUNSEL_RULES : "") + lengthNote()) +
         geminiSpeakerRule(speaker) +
         geminiLanguageRule(lang);
+      let systemPrompt = await buildPrompt();
       const search = !pair && searchTeachings && ((query) => runTool(mode, query, send, { haiku, onAnswer, length, speaker, lang }));
       // หน้า NOVA: อ่านลิงก์และไฟล์ที่แนบ ผลให้ Gemini อ่านออกเสียง (เปลี่ยนคำที่อ่านผิดก่อน)
       // log: ดูย้อนหลังได้ว่า NOVA อ่านอะไร (docker logs counsel-pwa | grep nova:)
@@ -850,6 +852,7 @@ wss.on("connection", (ws, req) => {
         },
         onClose: (reason) => {
           session = null;
+          if (swapping) return void openSession().finally(() => (swapping = false)); // ความยาวใหม่: ต่อด้วย prompt ใหม่
           // Gemini ปิด session เอง (หมดเวลา เครือข่าย) ระหว่างที่ผู้ใช้ยังเปิดหน้าอยู่: ต่อใหม่ให้เอง ไม่ต้องกดเริ่มอีก
           if (geminiKeys.noteError(reason)) reconnects = 0; // โควตาฟรีหมด: ต่อใหม่ด้วยคีย์เสียเงิน
           if (ws.readyState === ws.OPEN && reconnects < 3) {
@@ -885,6 +888,17 @@ wss.on("connection", (ws, req) => {
           send({ type: "error", message: `เชื่อมต่อไม่สำเร็จ: ${e.message}` });
         }
       };
+      changeLength = async (level) => {
+        length = level; // Haiku ใช้ค่าใหม่ตอนตอบครั้งถัดไป
+        const next = await buildPrompt();
+        send({ type: "length", length });
+        if (next === systemPrompt || !session || swapping) return;
+        // Gemini เขียนคำตอบเอง กติกาความยาวอยู่ใน prompt: ต่อ session ใหม่ (บริบทการคุยของ Gemini เริ่มใหม่)
+        systemPrompt = next;
+        swapping = true;
+        reconnects = 0;
+        session.close();
+      };
       await openSession();
       return;
     }
@@ -904,6 +918,11 @@ wss.on("connection", (ws, req) => {
       return send({ type: "speaker_check", on: await setSpeakerCheck(msg.on === true) });
     }
 
+    if (msg.type === "length") {
+      // ปรับความยาวคำตอบระหว่างคุย มีผลคำตอบถัดไป (เจ้าของแจ้ง 4 ธ.ค. 69 ว่าปรับแล้วไม่ทำงาน เพราะล็อกไว้ตอนคุย)
+      return changeLength?.(Math.min(5, Math.max(1, Math.round(Number(msg.length) || 2))));
+    }
+
     if (msg.type === "followups") {
       // หน้าเว็บขอคำถามต่อเนื่อง 3 ข้อหลังผู้ใช้ถาม (ไม่เกิน 40 ครั้งต่อการเชื่อมต่อ กันค่าใช้จ่าย)
       if (followAsked++ >= 40) return;
@@ -912,7 +931,7 @@ wss.on("connection", (ws, req) => {
       return items.length ? send({ type: "followups", items, question }) : undefined;
     }
 
-    if (!session) return send({ type: "error", message: "ยังไม่ได้เชื่อมต่อกับโมเดล" });
+    if (!session) return swapping ? undefined : send({ type: "error", message: "ยังไม่ได้เชื่อมต่อกับโมเดล" });
 
     if (msg.type === "audio" && typeof msg.data === "string") {
       if (!elevenEar) return speakerOn ? speakerGate.feed(msg.data) : session.sendAudio(msg.data);

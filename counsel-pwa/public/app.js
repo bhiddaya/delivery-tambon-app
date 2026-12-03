@@ -188,6 +188,11 @@ speedIn.oninput = () => {
 };
 voiceSel.addEventListener("change", updateSpeed);
 if (/^[1-5]$/.test(readStore(KEYS.length) || "")) $("length").value = readStore(KEYS.length);
+// ความยาวคำตอบเปลี่ยนได้ระหว่างคุย (เจ้าของแจ้ง 4 ธ.ค. 69 ว่าปรับแล้วไม่ทำงาน): บอกเซิร์ฟเวอร์ทันที มีผลคำตอบถัดไป
+$("length").onchange = () => {
+  try { localStorage.setItem(KEYS.length, $("length").value); } catch {}
+  if (ws && sessionReady && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "length", length: Number($("length").value) }));
+};
 voiceSel.value = savedVoice || (IS_NOVA ? "Charon" : "Kore");
 updateSpeed();
 
@@ -679,6 +684,9 @@ function handle(msg) {
       refreshCommunication();
       if (pendingText) { const text = pendingText; pendingText = ""; transmitText(text); }
       break;
+    case "length":
+      addLine("sys", `${t("lengthLabel")}: ${$("length").selectedOptions[0]?.text || msg.length}`);
+      break;
     case "reconnecting":
       statusEl.textContent = t("reconnecting");
       break;
@@ -792,7 +800,6 @@ async function start(mode, { microphone = false } = {}) {
 
   voiceSel.disabled = true; // เสียงตั้งตอนเริ่มเท่านั้น ล็อกไว้ให้สิ่งที่เห็นตรงกับเสียงที่ได้ยิน
   $("ear").disabled = true;
-  $("length").disabled = true;
   langSel.disabled = true;
   pairSels.forEach((s) => (s.disabled = true));
   stopBtn.disabled = false;
