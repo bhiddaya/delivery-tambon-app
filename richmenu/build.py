@@ -10,6 +10,8 @@ import json
 from pathlib import Path
 
 import subprocess
+import tempfile
+import time
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
@@ -36,6 +38,9 @@ CROPS = {
     "all": ("popular", 772, 1366, 868, 1446),
 }
 SOURCES = {"p1": "super-voice-p1.webp", "p2": "super-voice-p2.webp", "popular": "super-voice-popular.webp"}
+
+
+SERVICES_LIFF = "https://liff.line.me/2011443365-Lbfb9wYm"
 
 
 def msg(text):
@@ -65,8 +70,8 @@ MENUS = {
             ("translate", "แปลภาษา", "", msg("แปล")),
             ("tickets", "ตั๋วเดินทาง", "", msg("จองตั๋วเดินทาง")),
             ("report", "แจ้งเรื่อง", "", msg("แจ้งเรื่อง")),
-            # ไปหน้า 2 เดิม (เมนู v15 มีปุ่มนี้ปุ่มเดียวที่ไปหน้า 2) และ LINE ส่ง postback menu=all ให้ router ตอบรายการทุกบริการ
-            ("all", "บริการทั้งหมด", "", {"type": "richmenuswitch", "richMenuAliasId": "bowon-more", "data": "menu=all"}),
+            # เปิดหน้าบริการทั้งหมดแบบเต็มจอ (LIFF 2011443365-Lbfb9wYm = counsel-pwa /liff/services) เจ้าของสั่ง 3 ธ.ค. 69 แทนหน้า 2 เดิม
+            ("all", "บริการทั้งหมด", "", {"type": "uri", "uri": SERVICES_LIFF}),
         ],
         "strip": None,
     },
@@ -165,7 +170,13 @@ def build(name, spec, sources):
     html.write_text(f'<!doctype html><meta charset="utf-8"><style>{STYLE}</style><body>{"".join(parts)}</body>', encoding="utf-8")
     shot = HERE / "out" / f"{name}.shot.png"
     subprocess.run([EDGE_BROWSER, "--headless=new", "--disable-gpu", "--hide-scrollbars", "--force-device-scale-factor=1",
-                    f"--window-size={W},{H}", f"--screenshot={shot}", html.as_uri()], check=True, capture_output=True, timeout=60)
+                    # โปรไฟล์ใหม่ทุกครั้ง: โปรไฟล์ที่ Edge ตัวอื่นเปิดอยู่ คำสั่งจะส่งต่อให้ตัวนั้นแล้วจบทันทีโดยยังไม่มีภาพ
+                    f"--user-data-dir={tempfile.mkdtemp(prefix='richmenu-edge-')}", f"--window-size={W},{H}", f"--screenshot={shot}", html.as_uri()], check=True, capture_output=True, timeout=60)
+    for _ in range(60):  # Edge ปิดตัวเรียกก่อนเขียนภาพเสร็จ รอไฟล์ภาพสูงสุด 30 วินาที
+        if shot.exists() and shot.stat().st_size:
+            break
+        time.sleep(0.5)
+    time.sleep(0.5)
     out = HERE / "out" / f"{name}.png"
     Image.open(shot).convert("RGB").crop((0, 0, W, H)).save(out, optimize=True)
     shot.unlink()

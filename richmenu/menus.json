@@ -113,9 +113,8 @@
           "height": 270
         },
         "action": {
-          "type": "richmenuswitch",
-          "richMenuAliasId": "bowon-more",
-          "data": "menu=all"
+          "type": "uri",
+          "uri": "https://liff.line.me/2011443365-Lbfb9wYm"
         }
       }
     ]

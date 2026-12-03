@@ -11,6 +11,7 @@ MENUS = json.loads((HERE / "menus.json").read_text(encoding="utf-8"))
 ROUTER_TEXTS = {"เรียกรถ/ส่งคน", "ค้นหาสถานที่", "แปล", "จองตั๋วเดินทาง", "แจ้งเรื่อง"}
 # ปุ่มสั่งอาหารเดิมเปิดแอปสั่งอาหาร (LIFF) ในหน้าต่าง LINE: ปุ่มที่ไม่เปลี่ยนต้องคง action เดิม (live-2026-12-01.json)
 FOOD_LIFF = "https://liff.line.me/2011443365-RD1UinVM/liff"
+SERVICES_LIFF = "https://liff.line.me/2011443365-Lbfb9wYm"  # หน้าบริการทั้งหมดแบบเต็มจอ (counsel-pwa /liff/services)
 SITE = "https://counsel.srv2091778.hstgr.cloud/"
 
 
@@ -41,7 +42,7 @@ def test_every_uri_is_allowed_and_external():
     for name, menu in MENUS.items():
         for a in menu["areas"]:
             act = a["action"]
-            if act["type"] == "uri" and act["uri"] != FOOD_LIFF:
+            if act["type"] == "uri" and act["uri"] not in (FOOD_LIFF, SERVICES_LIFF):  # LIFF เปิดในหน้าต่าง LINE เอง
                 assert act["uri"].startswith(SITE), act
                 assert "openExternalBrowser=1" in act["uri"], act
 
@@ -53,10 +54,9 @@ def test_thai_keeps_existing_texts():
     posts = {a["action"]["data"] for a in thai if a["action"]["type"] == "postback"}
     assert posts == {"search=ask"}, posts
     uris = [a["action"]["uri"] for a in thai if a["action"]["type"] == "uri"]
-    assert uris == [FOOD_LIFF, SITE + "?mode=search&voice=1&openExternalBrowser=1"], uris
-    # บริการทั้งหมด: ไปหน้า 2 เดิม (ปุ่มเดียวที่ไปหน้า 2) และ router ได้ postback menu=all ตอบรายการทุกบริการ
-    switch = [a["action"] for a in thai if a["action"]["type"] == "richmenuswitch"]
-    assert switch == [{"type": "richmenuswitch", "richMenuAliasId": "bowon-more", "data": "menu=all"}], switch
+    # บริการทั้งหมด = หน้าเต็มจอ LIFF (แทนหน้า 2 เดิม จึงไม่มี richmenuswitch ในเมนูไทย)
+    assert uris == [FOOD_LIFF, SITE + "?mode=search&voice=1&openExternalBrowser=1", SERVICES_LIFF], uris
+    assert not [a for a in thai if a["action"]["type"] == "richmenuswitch"]
 
 
 def test_world_has_thai_switch_and_nine_links():
