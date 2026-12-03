@@ -133,7 +133,7 @@ body[data-connected=true] .connection-indicator{background:var(--accent);opacity
 .composer input:focus-visible{outline-offset:0}
 .composer button{width:44px;height:44px;flex:0 0 44px;border:0;border-radius:9px;display:grid;place-items:center}
 .composer button svg{width:20px;height:20px}
-#plus{background:transparent;font-size:25px;color:var(--muted)}.send-button{background:var(--accent);color:white}
+#plus{background:transparent;font-size:25px;color:var(--muted)}.mic-button{background:transparent;color:var(--accent)}.mic-button.on{background:var(--accent);color:#fff;animation:micPulse 1.2s ease-in-out infinite}@keyframes micPulse{50%{box-shadow:0 0 0 6px color-mix(in srgb,var(--accent) 25%,transparent)}}.send-button{background:var(--accent);color:white}
 #plusMenu{margin:12px 0}
 .chat-actions{display:flex;justify-content:flex-end;margin-top:14px}.chat-actions button{font-size:13px;border:0;color:var(--accent)}
 .chat-actions:has(button:disabled){display:none}

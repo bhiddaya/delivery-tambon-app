@@ -886,6 +886,37 @@ $("form").onsubmit = (e) => {
   sendText(textIn.value.trim());
 };
 
+// ไมค์ในช่องพิมพ์ (เจ้าของขอ 4 ธ.ค. 69): พูดแทนพิมพ์ ใช้ระบบฟังเสียงในมือถือ/เบราว์เซอร์ (ฟรี) ได้ข้อความแล้วส่งเหมือนพิมพ์
+// เบราว์เซอร์ที่ไม่มีระบบฟังเสียงจะไม่เห็นปุ่มนี้ (ยังกดปุ่ม NOVA คุยด้วยเสียงได้)
+const SpeechRec = globalThis.SpeechRecognition || globalThis.webkitSpeechRecognition;
+let dictation = null;
+if (SpeechRec) {
+  const micText = $("micText");
+  micText.hidden = false;
+  micText.onclick = () => {
+    if (dictation) return dictation.stop();
+    const rec = new SpeechRec();
+    const hint = textIn.placeholder;
+    rec.lang = ui;
+    rec.interimResults = true;
+    rec.onresult = (e) => (textIn.value = [...e.results].map((r) => r[0].transcript).join(""));
+    rec.onerror = (e) => {
+      if (e.error === "not-allowed" || e.error === "service-not-allowed") addLine("sys", t("micDenied"));
+    };
+    rec.onend = () => {
+      dictation = null;
+      micText.classList.remove("on");
+      textIn.placeholder = hint;
+      sendText(textIn.value.trim());
+    };
+    dictation = rec;
+    micText.classList.add("on");
+    textIn.value = "";
+    textIn.placeholder = t("micListening");
+    rec.start();
+  };
+}
+
 // คำถามเริ่มต้น 3 ข้อ: นำออกตามคำขอเจ้าของ 4 ธ.ค. 2569
 
 // ตอบไม่ถูก: ส่งคำตอบล่าสุด คำถามก่อนหน้า ที่มา และคำตอบที่ถูก (ถ้าผู้ใช้พิมพ์) ไปเก็บไว้ใช้ปรับ prompt

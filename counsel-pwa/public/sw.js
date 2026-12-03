@@ -1,7 +1,7 @@
 // หน้าเปลือกแอป: ดึงจากเซิร์ฟเวอร์ก่อนทุกครั้ง ใช้แคชเฉพาะตอนออฟไลน์
 // (แบบเดิมใช้แคชก่อน ทำให้มือถือ/เบราว์เซอร์ที่เคยเปิดค้างอยู่กับหน้าเก่าหลังอัปเดต)
 // ไม่แคช WebSocket และไม่แคชคำตอบจากโมเดล
-const CACHE = "counsel-shell-v54";
+const CACHE = "counsel-shell-v55";
 const SHELL = [
   "/", "/index.html", "/app.js", "/pwa.js", "/question-hint.js", "/texts.js", "/locales.js", "/design-texts.js",
   "/nova.css", "/india.css", "/thai.css", "/language.js", "/unsay.js", "/go.html", "/go.js", "/manifest.json", "/manifest-thai.webmanifest", "/icon.svg",
