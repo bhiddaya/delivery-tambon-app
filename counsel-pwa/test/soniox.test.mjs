@@ -1,0 +1,133 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
+import { createSonioxEar, sonioxSpeak, SONIOX_VOICES, pickSonioxVoice, sonioxGender, withHistory } from "../src/soniox.mjs";
+
+// WebSocket ปลอม: จำ header ที่ส่งมาและทุกเฟรมที่ส่งออก
+class FakeWS extends EventEmitter {
+  constructor(url, opts) {
+    super();
+    Object.assign(this, { url, opts, sent: [], readyState: 0 });
+    FakeWS.last = this;
+    setImmediate(() => ((this.readyState = 1), this.emit("open")));
+  }
+  send(d) {
+    this.sent.push(d);
+    if (FakeWS.onSend) FakeWS.onSend(this, d);
+  }
+  close() {
+    if (this.readyState === 3) return;
+    this.readyState = 3;
+    this.emit("close");
+  }
+  reply(obj) {
+    this.emit("message", Buffer.from(JSON.stringify(obj)), false);
+  }
+}
+const json = (frames) => frames.filter((f) => typeof f === "string").map((f) => JSON.parse(f));
+const ear = (opts = {}) => {
+  const got = { texts: [], errors: [] };
+  return createSonioxEar({ apiKey: "k", WebSocketImpl: FakeWS, onText: (t) => got.texts.push(t), onError: (e) => got.errors.push(e), ...opts }).then((e) => ({ e, got, ws: FakeWS.last }));
+};
+
+test("ear sends auth header and config first", async () => {
+  const { e, ws } = await ear({ terms: ["ญาณ"] });
+  assert.equal(ws.url, "wss://stt-rt.soniox.com/transcribe-websocket");
+  assert.equal(ws.opts.headers.Authorization, "Bearer k");
+  assert.deepEqual(JSON.parse(ws.sent[0]), {
+    model: "stt-rt-v6", audio_format: "pcm_s16le", sample_rate: 16000, num_channels: 1, language_hints: ["th"], context: { terms: ["ญาณ"] },
+  });
+  e.close();
+  const en = await ear({ lang: "en" });
+  assert.deepEqual(JSON.parse(en.ws.sent[0]).language_hints, ["en"]);
+  en.e.close();
+});
+
+test("feed sends binary, finish sends finalize, <fin> delivers the final words once", async () => {
+  const { e, got, ws } = await ear();
+  e.feed("AAA=");
+  assert.ok(Buffer.isBuffer(ws.sent[1]));
+  e.finish();
+  assert.deepEqual(JSON.parse(ws.sent[2]), { type: "finalize" });
+  ws.reply({ tokens: [{ text: "สวัส", is_final: true }, { text: "ดี", is_final: false }] });
+  ws.reply({ tokens: [{ text: "ดี", is_final: true }, { text: "<fin>", is_final: true }] });
+  assert.deepEqual(got.texts, ["สวัสดี"]);
+  ws.reply({ tokens: [{ text: "<fin>", is_final: true }] }); // เสียงรบกวนล้วน: ไม่มีคำ ไม่เรียก
+  assert.deepEqual(got.texts, ["สวัสดี"]);
+  e.close();
+  assert.deepEqual(got.errors, []); // ปิดเองไม่ใช่ข้อผิดพลาด
+});
+
+test("error frame or unexpected close reports one error", async () => {
+  const a = await ear();
+  a.ws.reply({ error_code: 402, error_type: "payment_required", error_message: "no credit", tokens: [] });
+  a.ws.close();
+  assert.deepEqual(a.got.errors, ["no credit"]);
+  const b = await ear();
+  b.ws.close();
+  assert.equal(b.got.errors.length, 1);
+});
+
+test("keepalive is sent while connected and stops after close", async () => {
+  const { e, ws } = await ear({ keepaliveMs: 20 });
+  await new Promise((r) => setTimeout(r, 60));
+  assert.ok(json(ws.sent).some((f) => f.type === "keepalive"));
+  e.close();
+  const n = ws.sent.length;
+  await new Promise((r) => setTimeout(r, 50));
+  assert.equal(ws.sent.length, n);
+});
+
+test("speak streams audio in order and resolves after every part ends", async () => {
+  FakeWS.onSend = (ws, d) => {
+    const m = JSON.parse(d);
+    if (!m.text_end) return;
+    setImmediate(() => {
+      ws.reply({ audio: Buffer.from([1, 2, 3]).toString("base64"), audio_end: false, stream_id: m.stream_id }); // คี่: เก็บไบต์ท้ายไว้ต่อชิ้นถัดไป
+      ws.reply({ audio: Buffer.from([4]).toString("base64"), audio_end: true, stream_id: m.stream_id });
+      ws.reply({ terminated: true, stream_id: m.stream_id });
+    });
+  };
+  const chunks = [];
+  await sonioxSpeak({ apiKey: "k", text: "ก ".repeat(30), voice: "Bayu", lang: "th", maxChars: 20, onAudio: (b) => chunks.push([...b]), WebSocketImpl: FakeWS });
+  const ws = FakeWS.last;
+  FakeWS.onSend = null;
+  assert.equal(ws.url, "wss://tts-rt.soniox.com/tts-websocket");
+  assert.equal(ws.opts.headers.Authorization, "Bearer k");
+  const frames = json(ws.sent);
+  assert.deepEqual(frames[0], { model: "tts-rt-v2", language: "th", voice: "Bayu", audio_format: "pcm_s16le", sample_rate: 24000, stream_id: "s0" });
+  const texts = frames.filter((f) => "text" in f);
+  assert.ok(texts.length >= 2, "long text goes in several streams");
+  assert.equal(texts.map((f) => f.text).join(""), "ก ".repeat(30));
+  assert.ok(chunks.every((c) => c.length % 2 === 0));
+  assert.deepEqual(chunks.slice(0, 2), [[1, 2], [3, 4]]);
+  assert.equal(ws.readyState, 3);
+});
+
+test("speak rejects on a stream error", async () => {
+  FakeWS.onSend = (ws, d) => {
+    const m = JSON.parse(d);
+    if (m.text_end) setImmediate(() => (ws.reply({ stream_id: m.stream_id, error_code: 402, error_message: "no credit" }), ws.reply({ terminated: true, stream_id: m.stream_id })));
+  };
+  await assert.rejects(sonioxSpeak({ apiKey: "k", text: "สวัสดี", voice: "Linh", onAudio: () => {}, WebSocketImpl: FakeWS }), /no credit/);
+  FakeWS.onSend = null;
+});
+
+test("voices: 5 female, 5 male, random pick and gender", () => {
+  assert.equal(SONIOX_VOICES.female.length, 5);
+  assert.equal(SONIOX_VOICES.male.length, 5);
+  assert.equal(pickSonioxVoice(() => 0), SONIOX_VOICES.female[0]);
+  assert.equal(pickSonioxVoice(() => 0.99), SONIOX_VOICES.male[4]);
+  assert.equal(sonioxGender(SONIOX_VOICES.male[2]), "male");
+  assert.equal(sonioxGender(SONIOX_VOICES.female[3]), "female");
+  assert.equal(sonioxGender("Nobody"), null);
+});
+
+test("withHistory keeps the last 2 turns before the new question", () => {
+  assert.equal(withHistory("ศีลคืออะไร", []), "ศีลคืออะไร");
+  const h = [{ q: "q1", a: "a1" }, { q: "q2", a: "a2" }, { q: "q3", a: "a3" }];
+  const s = withHistory("ขยายความหน่อย", h);
+  assert.doesNotMatch(s, /q1|a1/);
+  assert.match(s, /q2[\s\S]*a2[\s\S]*q3[\s\S]*a3/);
+  assert.ok(s.endsWith("คำถามล่าสุด: ขยายความหน่อย"));
+});
