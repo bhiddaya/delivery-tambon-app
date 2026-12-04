@@ -4,6 +4,7 @@
 // (แบบ REST ต้องรอทั้งไฟล์ ~10 วินาทีต่อเสียง 12 วินาที จึงไม่ใช้)
 import WebSocket from "ws";
 import { splitForSpeech } from "./paxa.mjs";
+import { fixSpelling } from "./pronounce.mjs";
 
 const STT_URL = "wss://stt-rt.soniox.com/transcribe-websocket";
 const TTS_URL = "wss://tts-rt.soniox.com/tts-websocket";
@@ -50,7 +51,7 @@ export async function createSonioxEar({ apiKey, lang = null, terms = [], onText,
       if (t.text === "<fin>") {
         const text = words.trim();
         words = "";
-        if (text) onText(text);
+        if (text) onText(fixSpelling(text)); // Soniox ส่ง "ดําริ" (นิคหิต+สระอา) ทดสอบ 5 ธ.ค.: แก้เป็นสระอำตัวเดียวก่อนแสดงและส่งต่อ
       } else if (!/^<\w+>$/.test(t.text)) words += t.text;
     }
   });

@@ -157,11 +157,11 @@ test("standaloneQuestion rewrites a follow-up for search, falls back to the ques
 
 test("sonioxTranscribe: ส่งเสียงทั้งประโยค finalize แล้วคืนข้อความ (หู Soniox ของ NOVA PC)", async () => {
   FakeWS.onSend = (ws, d) => {
-    if (typeof d === "string" && JSON.parse(d).type === "finalize") ws.reply({ tokens: [{ text: "สัมมา", is_final: true }, { text: "สังกัปปะ", is_final: true }, { text: "<fin>", is_final: true }] });
+    if (typeof d === "string" && JSON.parse(d).type === "finalize") ws.reply({ tokens: [{ text: "สัมมา", is_final: true }, { text: "สังกัปปะ", is_final: true }, { text: "ดําริ", is_final: true }, { text: "<fin>", is_final: true }] });
   };
   try {
     const text = await sonioxTranscribe({ apiKey: "k", pcm: Buffer.alloc(150_000), terms: ["สังกัปปะ"], WebSocketImpl: FakeWS });
-    assert.equal(text, "สัมมาสังกัปปะ");
+    assert.equal(text, "สัมมาสังกัปปะดำริ"); // สระอำสองตัวจาก Soniox -> ตัวเดียว
     const ws = FakeWS.last;
     assert.equal(ws.sent.filter((f) => Buffer.isBuffer(f)).reduce((n, f) => n + f.length, 0), 150_000); // เสียงครบ แบ่งส่งเป็นชิ้น
     assert.equal(ws.readyState, 3); // ปิดการเชื่อมต่อเมื่อได้ข้อความ
