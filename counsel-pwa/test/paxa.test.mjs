@@ -166,3 +166,17 @@ test("ข้อความบนจอ: คำอ่านที่ Gemini พ�
   assert.equal(unsay("Nibbaana is peace"), "Nibbāna is peace");
   assert.equal(makeUnsay({})("เดิม"), "เดิม");
 });
+
+test("ElevenLabs อ่าน ต้นหน ด้วยตัวสะกด ต้นฮ๋น (เจ้าของฟังแล้ว 5 ธ.ค.) ส่วน Paxa ยังได้ ต้นหน", async () => {
+  const { createEleven } = await import("../src/paxa.mjs");
+  const { elevenSay } = await import("../src/pronounce.mjs");
+  assert.equal(elevenSay("ต้นหน กับต้นกล ต้นหนาว ต้นหนุน"), "ต้นฮ๋น กับต้นกล ต้นหนาว ต้นหนุน");
+  let sent = null;
+  const fakeFetch = async (_url, opts) => {
+    sent = JSON.parse(opts.body).text;
+    return { ok: true, arrayBuffer: async () => new ArrayBuffer(4) };
+  };
+  await createEleven("k", fakeFetch)("ต้นหน กับต้นกล", "v");
+  assert.equal(sent, "ต้นฮ๋น กับต้นกล");
+  assert.doesNotMatch(keepSpaces("ต้นหน กับต้นกล"), /ฮ๋น/); // Paxa ไม่เปลี่ยน
+});

@@ -102,3 +102,9 @@ const SPELLING = [
 ];
 export const fixSpelling = (text) => SPELLING.reduce((t, [re, to]) => t.replace(re, to), String(text));
 
+// ตัวสะกดเฉพาะเสียง ElevenLabs (createEleven ใน paxa.mjs ใช้หลังตารางคำอ่าน): คำที่ ElevenLabs อ่านผิดแต่ Paxa อ่านถูก
+// ใส่ในตารางไม่ได้เพราะตารางใช้กับทุกเสียง (5 ธ.ค. 2569 เจ้าของฟังแล้ว: ElevenLabs อ่าน "ต้นหน" เป็น ต้นหง "ต้นฮ๋น" ผ่าน
+// แต่ Paxa อ่าน "ต้นฮ๋น" เป็น ต้นหัน) ไม่แทนเมื่อมีสระ/วรรณยุกต์ตามมา ("ต้นหนาว" คงเดิม)
+const ELEVEN_SPELLING = [[/ต้นหน(?![ะ-ฺ็-๎])/g, "ต้นฮ๋น"]];
+export const elevenSay = (text) => ELEVEN_SPELLING.reduce((t, [re, to]) => t.replace(re, to), String(text));
+

@@ -13,7 +13,7 @@ export const PAXA_VOICES = {
 
 import { withKeys } from "./gemini-keys.mjs";
 import { spawn } from "node:child_process";
-import { sayWords } from "./pronounce.mjs";
+import { elevenSay, sayWords } from "./pronounce.mjs";
 
 const PAXA_URL = "https://api.paxalabs.com/v1/tts";
 
@@ -67,7 +67,8 @@ export const ELEVEN_MODEL = "eleven_v4_turbo"; // พูดไทยได้ �
 let elevenQueue = Promise.resolve();
 
 export function createEleven(keys, fetchFn = fetch) {
-  return function synthesize(text, voiceId, speed = 1) {
+  return function synthesize(input, voiceId, speed = 1) {
+    const text = elevenSay(input); // คำที่ ElevenLabs อ่านผิดแต่ Paxa อ่านถูก (pronounce.mjs) ข้อความเดิมยังส่งต่อให้ Paxa ได้ตอน ElevenLabs ล้ม
     const job = elevenQueue.then(() => withKeys(keys, async (apiKey) => {
       const res = await fetchFn(
         `https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voiceId)}?output_format=pcm_24000`,
