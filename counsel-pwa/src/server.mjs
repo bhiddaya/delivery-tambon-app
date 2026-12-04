@@ -605,7 +605,8 @@ async function handleLab(req, res, what) {
     const text = String(d.text || "").trim().slice(0, 1500);
     if (!mouth || !text) return reply(res, 400, { error: "ไม่มีข้อความหรือไม่รู้จักปากตัวนี้" });
     if (d.mouth === "paxa" && !paxa) return reply(res, 503, { error: "ยังไม่ได้ตั้งเสียง Paxa" });
-    const out = await mouth(d.mouth === "paxa" ? tidyThai(text) : text, d.mouth === "paxa" && !PAXA_VOICES[d.voice] ? "baitoey" : d.voice);
+    // ทุกเสียงผ่านตารางคำอ่านเหมือนหน้า NOVA (5 ธ.ค. 2569 เจ้าของแจ้ง ElevenLabs ใน lab อ่านผิดหลายจุด: เดิมแปลงเฉพาะ Paxa)
+    const out = await mouth(d.mouth === "paxa" ? tidyThai(text) : keepSpaces(text), d.mouth === "paxa" && !PAXA_VOICES[d.voice] ? "baitoey" : d.voice);
     res.writeHead(200, { "content-type": out.type, "content-length": out.body.length }).end(out.body);
   } catch (e) {
     console.error(`lab ${what} failed:`, e.message);
