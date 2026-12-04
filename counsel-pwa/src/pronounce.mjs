@@ -61,9 +61,12 @@ export const sayWords = (text) => {
   return t.replace(pattern, (w, at) => {
     const said = lower[w.toLowerCase()].replace(/-/g, "");
     // คำยาวติดคำถัดไป เสียงอ่านพยางค์ข้ามคำ (5 ธ.ค. 2569 "พระไตรปิฎกระบุ" อ่าน กระ ติดกัน): เว้นวรรคคั่นเมื่อคำถัดไปขึ้นต้นด้วยพยัญชนะ/สระหน้า
-    if (w.length >= LONG_WORD && THAI.test(w)) return said + (/[ก-ฮเ-ไ]/.test(t[at + w.length] || "") ? " " : "");
+    const gap = /[ก-ฮเ-ไ]/.test(t[at + w.length] || "") ? " " : "";
+    if (w.length >= LONG_WORD && THAI.test(w)) return said + gap;
     edges ??= wordEdges(t);
-    return edges.has(at) && edges.has(at + w.length) ? said : w;
+    if (!(edges.has(at) && edges.has(at + w.length))) return w;
+    // คำสั้นเว้นวรรคเฉพาะคำที่คำอ่านเหมือนตัวสะกด (ใส่ในตารางเพื่อคั่นคำอย่างเดียว เช่น ต้นหน 5 ธ.ค.) คำสั้นอื่นคงเดิม ไม่ให้เสียงหยุดถี่
+    return said === w ? said + gap : said;
   });
 };
 
