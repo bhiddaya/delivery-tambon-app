@@ -87,6 +87,7 @@ export async function connectGeminiLive({ config, systemPrompt, callbacks, searc
         if (sc.interrupted) callbacks.onInterrupted?.();
         for (const part of sc.modelTurn?.parts || []) {
           if (part.inlineData?.data) callbacks.onAudio?.(part.inlineData.data);
+          if (part.executableCode || part.codeExecutionResult) callbacks.onSearched?.(); // Gemini ค้น Google ในตัว (silent-search.mjs)
         }
         if (sc.inputTranscription?.text) callbacks.onUserText?.(sc.inputTranscription.text);
         if (sc.outputTranscription?.text) callbacks.onBotText?.(stripTags(sc.outputTranscription.text));

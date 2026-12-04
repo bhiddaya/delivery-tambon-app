@@ -45,6 +45,8 @@ import { createKeyPicker, isOutOfCredits } from "./gemini-keys.mjs";
 import { createFx } from "./fx.mjs";
 import { createThailandAsk } from "./thailand.mjs";
 import { createFollowups } from "./followups.mjs";
+import { rescueSilentSearch } from "./silent-search.mjs";
+import { createSonioxEar, pickSonioxVoice, sonioxGender, sonioxSpeak, standaloneQuestion, withHistory } from "./soniox.mjs";
 import { MAX_FILE, READ_FILE_TOOL, READ_LINK_TOOL, createLinkReader, toContent } from "./links.mjs";
 import { createSpeakerGate, createVoiceprints } from "./voiceprints.mjs";
 
@@ -668,6 +670,7 @@ wss.on("connection", (ws, req) => {
   let lang = null; // ภาษาสนทนาที่ผู้ใช้เลือก (null = ตามภาษาที่พูด)
   let chatMode = null; // โหมดของการเชื่อมต่อนี้ ใช้ตั้งคำถามต่อเนื่อง
   let followAsked = 0;
+  let rescue = null; // โหมดค้นหา/NOVA: Gemini ค้นแล้วเงียบ ค้นเองแล้วส่งผลให้อ่าน
   let changeLength = null; // ปรับความยาวคำตอบระหว่างคุย (ตั้งตอนเริ่มคุย)
   let swapping = false; // กำลังเปลี่ยน Gemini session เพื่อใช้ความยาวใหม่
   let interpreting = false; // โหมดแปลสด: หน้าเว็บส่ง utterance_start / utterance_end
@@ -794,6 +797,80 @@ wss.on("connection", (ws, req) => {
           : `\n\nความยาวคำตอบที่ผู้ใช้เลือก: ระดับ ${level} จาก 5 (${L.say}${L.list ? " ตอบเป็นข้อได้เมื่อคำตอบเป็นรายการ" : ""}) ใช้แทนกติกาความยาวด้านบน`;
       // เพศของเสียงที่จะได้ยินจริง (Paxa/ElevenLabs ถ้าเลือก ไม่งั้นเสียง Gemini) -> คำลงท้ายครับ/ค่ะ ให้ตรง
       const speaker = await voiceGender(paxaVoice || voice);
+      // โหมดธรรมะ + รหัสเจ้าของ (ทดลอง 4 ธ.ค. 2569): Soniox ฟังและพูด Haiku ค้นคลังแล้วตอบ ไม่ใช้ Gemini Live (soniox.mjs)
+      // ส่งข้อความชนิดเดิม (user_text, sources, speech, audio) หน้าเว็บไม่ต้องแก้ ต่อ Soniox ไม่ได้ = ใช้ระบบเดิมด้านล่าง
+      const openSoniox = async () => {
+        const sxVoice = pickSonioxVoice();
+        const sxSpeaker = sonioxGender(sxVoice);
+        const history = [];
+        let tail = Promise.resolve();
+        // เสียงชิ้นแรกมากับข้อความคำตอบ ("speech") ชิ้นต่อไปเป็น "audio" เล่นต่อกันระหว่างที่ Soniox ยังสร้าง
+        const speak = (text) => {
+          let first = true;
+          return sonioxSpeak({
+            apiKey: config.sonioxApiKey,
+            text: sayWords(text),
+            voice: sxVoice,
+            lang: lang || "th",
+            onAudio: (pcm) => {
+              const chunks = pcmChunks(pcm);
+              if (first) send({ type: "speech", text, restore: false, chunks });
+              else chunks.forEach((data) => send({ type: "audio", data }));
+              first = false;
+            },
+          }).catch((e) => {
+            console.error("soniox voice failed:", e.message);
+            if (first) send({ type: "bot_text", text, restore: false });
+            send({ type: "error", message: "เสียงพูดขัดข้อง อ่านคำตอบบนจอได้เลยครับ" });
+          });
+        };
+        const answer = async (question) => {
+          send({ type: "searching" });
+          try {
+            const found = await searchTeachings(await toThaiQuery(await standaloneQuestion(question, history, chat)), mode);
+            const { text, cites } = await haikuAnswer(mode, withHistory(question, history), found, length, sxSpeaker, lang);
+            console.log(`soniox ${sxVoice}: ถาม ${question.slice(0, 120)} | ที่มา ${cites.length}`);
+            if (cites.length) send({ type: "sources", items: cites });
+            history.push({ q: question, a: text });
+            history.splice(0, history.length - 2);
+            await speak(text);
+          } catch (e) {
+            console.error("soniox answer failed:", e.message);
+            send({ type: "error", message: "ค้นหรือเรียบเรียงคำตอบไม่สำเร็จ ลองถามใหม่อีกครั้งครับ" });
+          }
+        };
+        // ตอบทีละคำถามตามลำดับ (ถามซ้อนระหว่างตอบ: คำถามใหม่รอคิว)
+        const ask = (question) => (tail = tail.then(() => answer(question)));
+        try {
+          const ear = await createSonioxEar({
+            apiKey: config.sonioxApiKey,
+            lang,
+            terms: [...LAB_VOCAB, ...Object.keys(pronounceWords())].slice(0, 300),
+            onText: (text) => {
+              handleUserText(text);
+              ask(text);
+            },
+            onError: (why) => {
+              console.error("soniox ear:", why);
+              send({ type: "error", message: "หู Soniox ขัดข้อง พิมพ์ถามแทนได้" });
+            },
+          });
+          session = { sendAudio: ear.feed, sendText: ask, utteranceEnd: ear.finish, activity() {}, close: ear.close };
+          changeLength = async (level) => {
+            length = level; // ใช้กับคำตอบถัดไป
+            send({ type: "length", length });
+          };
+          console.log(`soniox: ${sxVoice}`);
+          send({ type: "ready", voice: `Soniox ${sxVoice}`, ear: "Soniox", length, mode });
+          // หน้าเว็บแสดงชื่อเสียง Gemini ที่เลือกไว้: บอกชื่อเสียง Soniox ที่สุ่มได้เป็นบรรทัดระบบ (ช่วงทดลอง)
+          send({ type: "error", message: `ทดลองเสียง Soniox: ${sxVoice} (${sxSpeaker === "female" ? "หญิง" : "ชาย"})` });
+          return true;
+        } catch (e) {
+          console.error("soniox connect failed, using Gemini:", e.message);
+          return false;
+        }
+      };
+      if (mode === "dhamma" && isOwner && config.sonioxApiKey && compose && searchTeachings && !useFake && !pair && (await openSoniox())) return;
       const buildPrompt = async () => pair
         ? interpretPrompt(...pair) + geminiSpeakerRule(speaker)
         : (mode === "nova"
@@ -865,6 +942,14 @@ wss.on("connection", (ws, req) => {
           }
         },
       };
+      if (mode === "search" || mode === "nova") {
+        rescue = rescueSilentSearch(callbacks, {
+          ask: (q) => thailand.ask(q),
+          sendText: (t) => session?.sendText(t),
+          onSearching: () => send({ type: "searching" }),
+          log: (line) => console.log(line),
+        });
+      }
       let reconnects = 0;
       const openSession = async () => {
         if (ws.readyState !== ws.OPEN) return;
@@ -947,6 +1032,8 @@ wss.on("connection", (ws, req) => {
       // เฉพาะคนที่จำเสียง: ต้นประโยคเก็บไว้ตรวจลายเสียงก่อนส่งให้ Gemini
       if (msg.type === "utterance_start") speakerGate.start();
       else speakerGate.end();
+    } else if (msg.type === "utterance_end" && session.utteranceEnd) {
+      session.utteranceEnd(); // หู Soniox: พูดจบ -> ขอคำถามที่ฟังได้ทั้งหมด
     } else if (msg.type === "utterance_end" && elevenEar) {
       // จบประโยค: ถอดด้วย ElevenLabs แล้วส่งเป็นข้อความให้ Gemini (สั้นกว่าครึ่งวินาทีถือว่าเป็นเสียงรบกวน)
       const pcm = Buffer.concat(utter);
@@ -976,6 +1063,7 @@ wss.on("connection", (ws, req) => {
         send({ type: "crisis", text: crisisText });
         return;
       }
+      rescue?.typed(text);
       session.sendText(text);
     }
   });

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
-import { createSonioxEar, sonioxSpeak, SONIOX_VOICES, pickSonioxVoice, sonioxGender, withHistory } from "../src/soniox.mjs";
+import { createSonioxEar, sonioxSpeak, SONIOX_VOICES, pickSonioxVoice, sonioxGender, withHistory, standaloneQuestion } from "../src/soniox.mjs";
 
 // WebSocket ปลอม: จำ header ที่ส่งมาและทุกเฟรมที่ส่งออก
 class FakeWS extends EventEmitter {
@@ -113,13 +113,13 @@ test("speak rejects on a stream error", async () => {
   FakeWS.onSend = null;
 });
 
-test("voices: 5 female, 5 male, random pick and gender", () => {
-  assert.equal(SONIOX_VOICES.female.length, 5);
+test("voices: owner-approved list, random pick and gender", () => {
+  assert.deepEqual(SONIOX_VOICES.female, ["Yuki"]);
   assert.equal(SONIOX_VOICES.male.length, 5);
-  assert.equal(pickSonioxVoice(() => 0), SONIOX_VOICES.female[0]);
+  assert.equal(pickSonioxVoice(() => 0), "Yuki");
   assert.equal(pickSonioxVoice(() => 0.99), SONIOX_VOICES.male[4]);
   assert.equal(sonioxGender(SONIOX_VOICES.male[2]), "male");
-  assert.equal(sonioxGender(SONIOX_VOICES.female[3]), "female");
+  assert.equal(sonioxGender("Yuki"), "female");
   assert.equal(sonioxGender("Nobody"), null);
 });
 
@@ -130,4 +130,16 @@ test("withHistory keeps the last 2 turns before the new question", () => {
   assert.doesNotMatch(s, /q1|a1/);
   assert.match(s, /q2[\s\S]*a2[\s\S]*q3[\s\S]*a3/);
   assert.ok(s.endsWith("คำถามล่าสุด: ขยายความหน่อย"));
+});
+
+test("standaloneQuestion rewrites a follow-up for search, falls back to the question", async () => {
+  const sent = [];
+  const chat = async ({ messages }) => (sent.push(messages), { choices: [{ message: { content: "สติปัฏฐาน 4 ข้อที่ 2 เวทนานุปัสสนา คืออะไร\nบรรทัดเกิน" } }] });
+  const h = [{ q: "สติปัฏฐาน 4 คืออะไร", a: "กาย เวทนา จิต ธรรม" }];
+  assert.equal(await standaloneQuestion("ขยายความข้อที่ 2", h, chat), "สติปัฏฐาน 4 ข้อที่ 2 เวทนานุปัสสนา คืออะไร");
+  assert.match(JSON.stringify(sent[0]), /สติปัฏฐาน 4 คืออะไร[\s\S]*ขยายความข้อที่ 2/);
+  assert.equal(await standaloneQuestion("ศีลคืออะไร", [], chat), "ศีลคืออะไร");
+  assert.equal(sent.length, 1); // ไม่มีบทสนทนาก่อนหน้า: ไม่เรียก
+  assert.equal(await standaloneQuestion("ขยายความ", h, async () => { throw new Error("down"); }), "ขยายความ");
+  assert.equal(await standaloneQuestion("ขยายความ", h, null), "ขยายความ");
 });

@@ -62,6 +62,7 @@ export function loadConfig(env = process.env) {
     iappApiKey: env.IAPP_API_KEY || "",
     elevenApiKey: env.ELEVENLABS_API_KEY || "",
     elevenApiKeyPaid: env.ELEVENLABS_API_KEY_PAID || "",
+    sonioxApiKey: env.SONIOX_API_KEY || "", // หูและปากโหมดธรรมะ (ทดลอง รหัสเจ้าของ, soniox.mjs) ไม่มี = ระบบเดิม
     // ตารางคำอ่าน "คำอ่านสำหรับเสียง" ใน n8n (workflow rDVjIL66VJ4ywXRe) ตั้งเป็นค่าว่างเพื่อปิด
     pronounceUrl: env.PRONOUNCE_URL ?? "http://n8n:5678/webhook/pronounce-words",
     // ข้อความที่ใช้ตอบเมื่อพบสัญญาณวิกฤต

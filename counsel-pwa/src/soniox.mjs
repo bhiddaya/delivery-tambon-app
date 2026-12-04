@@ -106,14 +106,34 @@ export async function sonioxSpeak({ apiKey, text, voice, lang = "th", onAudio, W
 }
 
 // เสียงที่สุ่มใช้ (เจ้าของสั่ง "สุ่มเสียง ญ 5 ช 5") เลือกจากเสียงนุ่ม ช้า สำเนียงเอเชียใน tts-rt-v2
+// เจ้าของฟังแล้ว (4 ธ.ค.): ชายผ่านทั้ง 5, หญิงผ่านแค่ Yuki "ยังไม่ต้องหาเสียงเพิ่ม"
 export const SONIOX_VOICES = {
-  female: ["Linh", "Mai", "Nurul", "Sakura", "Iris"],
+  female: ["Yuki"],
   male: ["Bayu", "Wahyu", "Minjun", "Kenji", "Haoran"],
 };
 const ALL = [...SONIOX_VOICES.female, ...SONIOX_VOICES.male];
 export const pickSonioxVoice = (rand = Math.random) => ALL[Math.min(ALL.length - 1, Math.floor(rand() * ALL.length))];
 export const sonioxGender = (name) =>
   SONIOX_VOICES.female.includes(name) ? "female" : SONIOX_VOICES.male.includes(name) ? "male" : null;
+
+// คำถามต่อเนื่อง ("ขยายความข้อที่ 2") ค้นคลังตรง ๆ ได้หนังสือผิดเรื่อง (วัด 4 ธ.ค.): ให้ Haiku เขียนเป็นคำถามที่เข้าใจได้เองก่อนค้น
+// chat = createChat() ของ compose.mjs; ไม่มีบทสนทนาก่อนหน้า/ไม่มี chat/เรียกไม่สำเร็จ = ใช้คำถามเดิม
+export async function standaloneQuestion(question, history, chat) {
+  if (!history.length || !chat) return question;
+  try {
+    const json = await chat({
+      max_tokens: 150,
+      timeout: 8000,
+      messages: [{
+        role: "user",
+        content: `${withHistory(question, history)}\n\nเขียนคำถามล่าสุดใหม่เป็นคำถามเดียวที่เข้าใจได้เองโดยไม่ต้องอ่านบทสนทนาก่อนหน้า ใช้ภาษาเดียวกับคำถาม ตอบเฉพาะคำถามบรรทัดเดียว`,
+      }],
+    });
+    return String(json.choices[0].message.content).trim().split("\n")[0].trim() || question;
+  } catch {
+    return question;
+  }
+}
 
 // ไม่มี Gemini Live คอยจำบทสนทนา: ใส่ 2 รอบล่าสุดไว้หน้าคำถาม ให้ Haiku ตอบคำถามต่อเนื่อง ("ขยายความหน่อย") ได้
 export function withHistory(question, history) {
