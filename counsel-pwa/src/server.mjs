@@ -48,7 +48,7 @@ import { createFx } from "./fx.mjs";
 import { createThailandAsk } from "./thailand.mjs";
 import { createFollowups } from "./followups.mjs";
 import { rescueSilentSearch } from "./silent-search.mjs";
-import { createSonioxEar, SONIOX_MENU, sonioxGender, sonioxSpeak, sonioxVoiceFrom, standaloneQuestion, withHistory } from "./soniox.mjs";
+import { createSonioxEar, SONIOX_MENU, sonioxGender, sonioxSpeak, sonioxTranscribe, sonioxVoiceFrom, standaloneQuestion, withHistory } from "./soniox.mjs";
 import { MAX_FILE, READ_FILE_TOOL, READ_LINK_TOOL, createLinkReader, toContent } from "./links.mjs";
 import { createSpeakerGate, createVoiceprints } from "./voiceprints.mjs";
 
@@ -449,27 +449,32 @@ async function handleLineSearch(req, res) {
   }
 }
 
-// POST /api/stt (รหัสเจ้าของ): NOVA บน PC ใช้ ElevenLabs เป็นหู ส่งเสียงทีละประโยค (wav) -> { text }
+// POST /api/stt (รหัสเจ้าของ): หูของ NOVA บน PC ส่งเสียงทีละประโยค (wav) -> { text }
+// engine "soniox" = หู Soniox (เจ้าของสั่ง 5 ธ.ค. 2569) ไม่ระบุ = ElevenLabs (รวมการถอดเสียงจากลิงก์ใน NOVA)
 async function handleStt(req, res) {
   const token = bearer(req);
   if (!config.ownerToken || token !== config.ownerToken) return reply(res, 401, { error: "รหัสไม่ถูกต้อง" });
-  if (!config.elevenApiKey) return reply(res, 503, { error: "ยังไม่ได้ใส่คีย์ ElevenLabs" });
   if (!ttsLimiter.allow(`stt|${token}`)) return reply(res, 429, { error: "วันนี้ใช้งานครบจำนวนแล้ว" });
-  let wav, lang;
+  let wav, lang, soniox;
   try {
     const d = await readJson(req, 14_000_000);
     wav = Buffer.from(String(d.wav || ""), "base64");
     lang = langOf(d.lang); // ภาษาที่เลือกใน NOVA ช่วยให้ฟังประโยคสั้นแม่นขึ้น
+    soniox = d.engine === "soniox";
   } catch {
     return reply(res, 400, { error: "รูปแบบข้อมูลไม่ถูกต้องหรือใหญ่เกิน" });
   }
+  const name = soniox ? "Soniox" : "ElevenLabs";
+  if (!(soniox ? config.sonioxApiKey : config.elevenApiKey)) return reply(res, 503, { error: `ยังไม่ได้ใส่คีย์ ${name}` });
   if (wav.length < 1000) return reply(res, 400, { error: "ไม่มีเสียง" });
   try {
-    const out = await lab.ears.eleven(wav, null, lang);
-    reply(res, 200, { text: out.text });
+    const text = soniox
+      ? await sonioxTranscribe({ apiKey: config.sonioxApiKey, pcm: wavPcm(wav), lang, terms: [...LAB_VOCAB, ...Object.keys(pronounceWords())].slice(0, 300) })
+      : (await lab.ears.eleven(wav, null, lang)).text;
+    reply(res, 200, { text });
   } catch (e) {
     console.error("api/stt failed:", e.message);
-    reply(res, 502, { error: `ElevenLabs ฟังไม่สำเร็จ: ${e.message}` });
+    reply(res, 502, { error: `${name} ฟังไม่สำเร็จ: ${e.message}` });
   }
 }
 

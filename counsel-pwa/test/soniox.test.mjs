@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
-import { createSonioxEar, sonioxSpeak, SONIOX_VOICES, SONIOX_MENU, pickSonioxVoice, sonioxGender, sonioxVoiceFrom, withHistory, standaloneQuestion } from "../src/soniox.mjs";
+import { createSonioxEar, sonioxSpeak, sonioxTranscribe, SONIOX_VOICES, SONIOX_MENU, pickSonioxVoice, sonioxGender, sonioxVoiceFrom, withHistory, standaloneQuestion } from "../src/soniox.mjs";
 
 // WebSocket ปลอม: จำ header ที่ส่งมาและทุกเฟรมที่ส่งออก
 class FakeWS extends EventEmitter {
@@ -153,4 +153,22 @@ test("standaloneQuestion rewrites a follow-up for search, falls back to the ques
   assert.equal(sent.length, 1); // ไม่มีบทสนทนาก่อนหน้า: ไม่เรียก
   assert.equal(await standaloneQuestion("ขยายความ", h, async () => { throw new Error("down"); }), "ขยายความ");
   assert.equal(await standaloneQuestion("ขยายความ", h, null), "ขยายความ");
+});
+
+test("sonioxTranscribe: ส่งเสียงทั้งประโยค finalize แล้วคืนข้อความ (หู Soniox ของ NOVA PC)", async () => {
+  FakeWS.onSend = (ws, d) => {
+    if (typeof d === "string" && JSON.parse(d).type === "finalize") ws.reply({ tokens: [{ text: "สัมมา", is_final: true }, { text: "สังกัปปะ", is_final: true }, { text: "<fin>", is_final: true }] });
+  };
+  try {
+    const text = await sonioxTranscribe({ apiKey: "k", pcm: Buffer.alloc(150_000), terms: ["สังกัปปะ"], WebSocketImpl: FakeWS });
+    assert.equal(text, "สัมมาสังกัปปะ");
+    const ws = FakeWS.last;
+    assert.equal(ws.sent.filter((f) => Buffer.isBuffer(f)).reduce((n, f) => n + f.length, 0), 150_000); // เสียงครบ แบ่งส่งเป็นชิ้น
+    assert.equal(ws.readyState, 3); // ปิดการเชื่อมต่อเมื่อได้ข้อความ
+    // ไม่มีเสียงพูด: ไม่มีข้อความกลับ -> "" เมื่อครบเวลา
+    FakeWS.onSend = null;
+    assert.equal(await sonioxTranscribe({ apiKey: "k", pcm: Buffer.alloc(10), WebSocketImpl: FakeWS, waitMs: 20 }), "");
+  } finally {
+    FakeWS.onSend = null;
+  }
 });

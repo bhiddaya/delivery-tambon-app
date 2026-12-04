@@ -66,6 +66,26 @@ export async function createSonioxEar({ apiKey, lang = null, terms = [], onText,
   };
 }
 
+// หู Soniox ของ NOVA บน PC (/api/stt): เสียงหนึ่งประโยค pcm 16 kHz -> ข้อความ (เจ้าของสั่ง 5 ธ.ค. 2569 "เพิ่ม หู soniox ใน nova pc")
+// ส่งเสียงทั้งหมด แล้ว finalize รอข้อความชุดแรก
+// ponytail: ประโยคที่ไม่มีเสียงพูด Soniox ไม่ส่งข้อความ จึงรอจนครบ waitMs แล้วคืน "" (เสียงที่ PC ตัดมาเป็นช่วงที่พูดอยู่แล้ว)
+export async function sonioxTranscribe({ apiKey, pcm, lang = null, terms = [], WebSocketImpl = WebSocket, waitMs = 6_000 }) {
+  let ear = null;
+  try {
+    return await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => resolve(""), waitMs);
+      const done = (fn) => (v) => (clearTimeout(timer), fn(v));
+      createSonioxEar({ apiKey, lang, terms, WebSocketImpl, onText: done(resolve), onError: done((why) => reject(new Error(why))) }).then((e) => {
+        ear = e;
+        for (let at = 0; at < pcm.length; at += 64_000) e.feed(pcm.subarray(at, at + 64_000).toString("base64"));
+        e.finish();
+      }, done(reject));
+    });
+  } finally {
+    ear?.close();
+  }
+}
+
 // อ่านข้อความเป็นเสียง pcm_s16le 24 kHz ส่งทีละชิ้นให้ onAudio(Buffer) ระหว่างที่ยังสร้างอยู่
 // Soniox สร้างได้ไม่เกิน 2 นาทีต่อ stream: ข้อความยาวแบ่งเป็นหลาย stream ทีละอันบนการเชื่อมต่อเดียว
 export async function sonioxSpeak({ apiKey, text, voice, lang = "th", onAudio, WebSocketImpl = WebSocket, maxChars = 900 }) {
