@@ -115,7 +115,11 @@ test("แทนเฉพาะทั้งคำ: กรรม -> กำ ไม�
   assert.equal(sayWords("ทุติยฌาน และฌาน"), "ทุติยะชาน และชาน");
   // ศัพท์บาลียาวที่ตัวตัดคำตัดผิดที่ (ติดคำถัดไป) ยังแทนได้
   setPronounce({ ปฏิจจสมุปบาท: "ปะ-ติ-จะ-สะ-หมุ-ปะ-บาท", กรรม: "กำ" });
-  assert.equal(sayWords("หลักปฏิจจสมุปบาทอธิบายกรรมการ"), "หลักปะติจะสะหมุปะบาทอธิบายกรรมการ");
+  // คำยาวติดคำถัดไป: เว้นวรรคคั่น (เสียงไม่อ่านพยางค์ข้ามคำ) แต่ไม่คั่นหน้าสระหลัง/ช่องว่างที่มีอยู่แล้ว
+  assert.equal(sayWords("หลักปฏิจจสมุปบาทอธิบายกรรมการ"), "หลักปะติจะสะหมุปะบาท อธิบายกรรมการ");
+  setPronounce({ ไตรปิฎก: "ไตร-ปิ-ฎก" });
+  assert.equal(sayWords("พระไตรปิฎกระบุว่า ในพระไตรปิฎก เล่ม"), "พระไตรปิฎก ระบุว่า ในพระไตรปิฎก เล่ม");
+  assert.equal(sayWords("ไตรปิฎกะ"), "ไตรปิฎกะ");
   setPronounce({});
 });
 
@@ -123,6 +127,9 @@ test("คำสะกดผิดจากต้นฉบับ: หดหู ->
   const { fixSpelling } = await import("../src/pronounce.mjs");
   const { pickSources } = await import("../src/teachings.mjs");
   assert.equal(fixSpelling("จิตหดหู เข้าสู่ หดหู่แล้ว ทําวัตร"), "จิตหดหู่ เข้าสู่ หดหู่แล้ว ทำวัตร");
+  assert.equal(fixSpelling("อัปปนาและเจตโสภินิโรปนา เจตโสอภินิโรปนา เจตโส อภินิโรปนา"), "อัปปนาและเจตโส อภินิโรปนา เจตโส อภินิโรปนา เจตโส อภินิโรปนา");
+  const { finishAnswer } = await import("../src/compose.mjs");
+  assert.equal(finishAnswer("ส่วนอัปปนาและเจตโสภินิโรปนาเป็นต้นกล", []).text, "ส่วนอัปปนาและเจตโส อภินิโรปนาเป็นต้นกล"); // คำตอบของ Haiku ก็แก้
   const [s] = pickSources([{ points: [{ id: 1, payload: { type: "book", book: "ก", text: "จิตหดหู", cite: "ค่ํา" } }] }], [1, 0, 0]);
   assert.deepEqual([s.text, s.cite], ["จิตหดหู่", "ค่ำ"]);
 });
@@ -143,7 +150,7 @@ test("คำอ่านตามภาษา: คำอังกฤษในต
   setPronounce({ "Paṭiccasamuppāda": "pa-tich-cha-sa-mup-paa-da", Buddha: "bud-dah", ปฏิจจสมุปบาท: "ปะ-ติ-จะ-สะ-หมุ-ปะ-บาท" });
   assert.equal(sayWords("What is paṭiccasamuppāda? The Buddha, not Buddhism."), "What is patichchasamuppaada? The buddah, not Buddhism.");
   assert.equal(sayWords("Paṭiccasamuppāda"), "patichchasamuppaada"); // ā แบบแยกเครื่องหมาย (NFD) ก็จับได้
-  assert.equal(sayWords("หลักปฏิจจสมุปบาทอธิบาย"), "หลักปะติจะสะหมุปะบาทอธิบาย");
+  assert.equal(sayWords("หลักปฏิจจสมุปบาทอธิบาย"), "หลักปะติจะสะหมุปะบาท อธิบาย");
   setPronounce({});
 });
 

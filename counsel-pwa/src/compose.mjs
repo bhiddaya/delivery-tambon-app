@@ -4,6 +4,7 @@
 
 import { KIND_TH, shortCite } from "./teachings.mjs";
 import { isMostlyThai } from "./paxa.mjs";
+import { fixSpelling } from "./pronounce.mjs";
 
 const RANK = { book: 0, sermon: 1, tipitaka: 2 };
 
@@ -69,7 +70,7 @@ export function finishAnswer(raw, sources) {
   const norm = (s) => String(s).replace(/\s+/g, "");
   const corpus = sources.map((s) => norm(s.text));
   let removed = 0;
-  let text = String(raw || "").replace(/\*\*/g, "");
+  let text = fixSpelling(raw || "").replace(/\*\*/g, ""); // Haiku เขียนศัพท์บาลีผิดได้ (pronounce.mjs SPELLING)
   // คำตอบภาษาอื่น: คำพูดในเครื่องหมายเป็นคำแปล ไม่มีทางตรงกับต้นฉบับไทย ไม่ตัด (เดิมตัดจนประโยคจีนขาดเป็นช่วง)
   // ความถูกต้องของคำตอบภาษาอื่นตรวจด้วยส่วน "ภาษาอื่น" ในหน้า /lab แทน
   const verifyQuotes = isMostlyThai(text);

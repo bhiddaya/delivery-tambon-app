@@ -60,7 +60,8 @@ export const sayWords = (text) => {
   let edges = null;
   return t.replace(pattern, (w, at) => {
     const said = lower[w.toLowerCase()].replace(/-/g, "");
-    if (w.length >= LONG_WORD && THAI.test(w)) return said;
+    // คำยาวติดคำถัดไป เสียงอ่านพยางค์ข้ามคำ (5 ธ.ค. 2569 "พระไตรปิฎกระบุ" อ่าน กระ ติดกัน): เว้นวรรคคั่นเมื่อคำถัดไปขึ้นต้นด้วยพยัญชนะ/สระหน้า
+    if (w.length >= LONG_WORD && THAI.test(w)) return said + (/[ก-ฮเ-ไ]/.test(t[at + w.length] || "") ? " " : "");
     edges ??= wordEdges(t);
     return edges.has(at) && edges.has(at + w.length) ? said : w;
   });
@@ -89,11 +90,12 @@ export function startPronounceSync(url, fetchFn = fetch, everyMs = 3_600_000) {
   return load();
 }
 
-// คำที่คลังคำสอนสะกดผิดมาจากต้นฉบับ (สแกน/พิมพ์ผิด): แก้ตอนค้นเจอ (pickSources ใน teachings.mjs)
-// Haiku จึงเห็นคำที่ถูก ทั้งเว็บ NOVA และ LINE เพิ่มคำใหม่ที่นี่ แล้ว deploy
+// คำที่สะกดผิด: แก้ทั้งตอนค้นเจอ (pickSources ใน teachings.mjs: ต้นฉบับสแกน/พิมพ์ผิด)
+// และคำตอบของ Haiku ก่อนแสดงและอ่าน (finishAnswer ใน compose.mjs) เพิ่มคำใหม่ที่นี่ แล้ว deploy
 const SPELLING = [
   [/หดหู(?![่-๋])/g, "หดหู่"], // เจ้าของแก้ 28 พ.ย. 2569 (หนังสือ "สัจจะชีวิต ภาค 2" พิมพ์ "จิตหดหู") เสียงอ่านเป็น หด-หู
   [/ํา/g, "ำ"], // นิคหิต+สระอา (ทําวัตร ค่ํา) -> สระอำ ตัวเดียว (ข้อความจากการแปลง PDF)
+  [/เจตโสอ?ภินิโรปนา/g, "เจตโส อภินิโรปนา"], // เจ้าของแจ้ง 5 ธ.ค. 2569: Haiku เขียน "เจตโสภินิโรปนา" (ขาด อ) ต้นฉบับแยกสองคำ
 ];
 export const fixSpelling = (text) => SPELLING.reduce((t, [re, to]) => t.replace(re, to), String(text));
 
