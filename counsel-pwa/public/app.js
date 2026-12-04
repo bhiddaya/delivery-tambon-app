@@ -21,6 +21,16 @@ const textIn = $("text");
 const orbEl = $("orb");
 setupQuestionHint(textIn);
 const greetingMarquee = setupGreetingMarquee($("heroTitle"));
+// รูปคู่ 5 ชาติสลับกันบนหน้าแรก (เจ้าของขอ 4 ธ.ค. 69) เริ่มที่ภาษาหน้าจอ เปลี่ยนทุก 4.5 วินาที
+const heroSlides = [...document.querySelectorAll(".hero-slides img")];
+let slideAt = 0;
+function showSlide(i) {
+  if (!heroSlides.length) return;
+  heroSlides[slideAt].classList.remove("on");
+  slideAt = (i + heroSlides.length) % heroSlides.length;
+  heroSlides[slideAt].classList.add("on");
+}
+if (!matchMedia("(prefers-reduced-motion: reduce)").matches) setInterval(() => showSlide(slideAt + 1), 4500);
 
 // หน้า /nova: หน้าเดียวกันแต่แสดงแบบ NOVA ใช้รหัสเจ้าของ (เก็บแยกจากรหัสเชิญ) เสียงเริ่มต้น Charon เหมือน NOVA บนเครื่อง
 const IS_NOVA = location.pathname.replace(/\/$/, "") === "/nova";
@@ -71,6 +81,7 @@ function applyTexts() {
   $("appManifest").href = IS_NOVA ? "/manifest-thai.webmanifest" : "/manifest.json";
   document.querySelectorAll("[data-t]").forEach((el) => (el.textContent = t(el.dataset.t)));
   greetingMarquee.refresh(ui === "th");
+  showSlide(Math.max(0, heroSlides.findIndex((img) => img.dataset.lang === ui)));
   document.querySelectorAll("[data-tp]").forEach((el) => (el.placeholder = t(el.dataset.tp)));
   document.querySelectorAll("[data-tl]").forEach((el) => (el.label = t(el.dataset.tl)));
   document.querySelectorAll("[data-ta]").forEach((el) => el.setAttribute("aria-label", t(el.dataset.ta)));

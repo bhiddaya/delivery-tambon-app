@@ -1,11 +1,11 @@
 // หน้าเปลือกแอป: ดึงจากเซิร์ฟเวอร์ก่อนทุกครั้ง ใช้แคชเฉพาะตอนออฟไลน์
 // (แบบเดิมใช้แคชก่อน ทำให้มือถือ/เบราว์เซอร์ที่เคยเปิดค้างอยู่กับหน้าเก่าหลังอัปเดต)
 // ไม่แคช WebSocket และไม่แคชคำตอบจากโมเดล
-const CACHE = "counsel-shell-v58";
+const CACHE = "counsel-shell-v59";
 const SHELL = [
   "/", "/index.html", "/app.js", "/pwa.js", "/question-hint.js", "/texts.js", "/locales.js", "/design-texts.js",
   "/nova.css", "/india.css", "/thai.css", "/language.js", "/unsay.js", "/go.html", "/go.js", "/manifest.json", "/manifest-thai.webmanifest", "/icon.svg",
-  "/assets/india-welcome-v1.webp", "/assets/thai-welcome-v2.webp", "/assets/jarvis-nova.svg",
+  "/assets/welcome-th.webp", "/assets/welcome-en.webp", "/assets/welcome-zh.webp", "/assets/welcome-hi.webp", "/assets/welcome-my.webp", "/assets/jarvis-nova.svg",
   "/assets/pwa/jarvis-nova-180.png", "/assets/pwa/jarvis-nova-192.png", "/assets/pwa/jarvis-nova-512.png"
 ];
 

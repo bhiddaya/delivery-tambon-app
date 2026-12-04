@@ -1,5 +1,5 @@
 /* Thai welcome portrait: background only; preserve the other country designs. */
-:root:lang(th){--ink:#204b3e;--muted:#5b7165;--accent:#285e49;--accent-deep:#1c4938;--page:#f5f7f1;--soft:#e9f0e5;--line:#dfe5d9;--hero:#eff0df;--warm:#9b753e;--thai-photo:url('/assets/thai-welcome-v2.webp')}
+:root:lang(th){--ink:#204b3e;--muted:#5b7165;--accent:#285e49;--accent-deep:#1c4938;--page:#f5f7f1;--soft:#e9f0e5;--line:#dfe5d9;--hero:#eff0df;--warm:#9b753e;--thai-photo:url('/assets/welcome-th.webp')}
 body:lang(th){background:radial-gradient(ellipse at 95% 0,#e5eddf 0,transparent 36%),var(--page)}
 :lang(th) .hero{display:flex;align-items:center;min-height:470px;padding:42px 52px;border-radius:28px;border:1px solid #e0ddc9;background-color:#f1eddf;
   background-image:linear-gradient(90deg,#fcf9ef 0%,#fcf9eff5 43%,#f4f1e5a1 61%,#eef0df00 76%),var(--thai-photo);

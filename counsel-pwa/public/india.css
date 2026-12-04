@@ -1,5 +1,5 @@
 /* India / Hindi only. The portrait is a background layer, never a floating card. */
-:root:lang(hi){--ink:#30264f;--muted:#6e647a;--accent:#514080;--accent-deep:#392b63;--page:#f8f5f1;--soft:#f0eaf4;--line:#e5dce5;--hero:#f5ecdf;--warm:#a87532;--india-photo:url('/assets/india-welcome-v1.webp')}
+:root:lang(hi){--ink:#30264f;--muted:#6e647a;--accent:#514080;--accent-deep:#392b63;--page:#f8f5f1;--soft:#f0eaf4;--line:#e5dce5;--hero:#f5ecdf;--warm:#a87532;--india-photo:url('/assets/welcome-hi.webp')}
 body:lang(hi){background:radial-gradient(ellipse at 94% 0,#eae1f0 0,transparent 32%),var(--page)}
 :lang(hi) .hero{
   display:flex;align-items:center;min-height:470px;padding:42px 52px;
