@@ -166,7 +166,8 @@ pairSels.forEach((sel, i) => {
 // ทุกโหมดที่มีปุ่มบนหน้า (รวมโหมดที่เพิ่มทีหลัง) มีลิงก์ของตัวเองให้ริชเมนูใช้ทันที: /?mode=<data-mode> (docs/line-richmenu-links.md)
 const DEEP_MODES = startBtns.map((b) => b.dataset.mode).filter((m) => m !== "nova");
 const deepMode = new URLSearchParams(location.search).get("mode");
-if (!IS_NOVA && DEEP_MODES.includes(deepMode)) startBtns.forEach((b) => (b.hidden = b.dataset.mode !== deepMode));
+// หน้า NOVA ด้วย: เมนูลัดตอนกดค้างไอคอนแอป (manifest shortcuts) เปิด /nova?app=thai&mode=<โหมด>
+if (DEEP_MODES.includes(deepMode)) startBtns.forEach((b) => (b.hidden = b.dataset.mode !== deepMode));
 tokenIn.value = readStore(KEYS.token) || "";
 // เครื่องนี้: ผู้ใช้ที่ไม่มีรหัส เซิร์ฟเวอร์นับจำนวนครั้งต่อเครื่องต่อวัน (เก็บไม่ได้ = นับตาม IP แทน)
 const deviceId = () => {
@@ -844,7 +845,7 @@ async function start(mode, { microphone = false } = {}) {
 }
 
 startBtns.forEach((b) => (b.onclick = () => beginVoiceConversation(b.dataset.mode)));
-if (!IS_NOVA && DEEP_MODES.includes(deepMode)) selectedMode = deepMode;
+if (DEEP_MODES.includes(deepMode)) selectedMode = deepMode; // พิมพ์ถามก็เข้าโหมดของลิงก์/เมนูลัด
 refreshCommunication();
 // ลิงก์จากเมนูต่างชาติ: ?q=places|price ใส่ข้อความในช่องพิมพ์ (ไม่ส่งเอง), ?voice=1 เปิดรายการหัวข้อ
 // เปิดไมค์หลังผู้ใช้เลือกหัวข้อเท่านั้น

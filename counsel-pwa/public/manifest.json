@@ -7,6 +7,65 @@
   "theme_color": "#2f5d50",
   "lang": "th",
   "icons": [
-    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "ค้นหาทั่วไทย",
+      "short_name": "ค้นหาทั่วไทย",
+      "description": "Search Thailand",
+      "url": "/?mode=search",
+      "icons": [
+        {
+          "src": "/assets/pwa/jarvis-nova-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "คุยเรื่องชีวิต",
+      "short_name": "คุยเรื่องชีวิต",
+      "description": "Talk about life",
+      "url": "/?mode=counsel",
+      "icons": [
+        {
+          "src": "/assets/pwa/jarvis-nova-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "ถามเรื่องธรรมะ",
+      "short_name": "ถามเรื่องธรรมะ",
+      "description": "Explore Dhamma",
+      "url": "/?mode=dhamma",
+      "icons": [
+        {
+          "src": "/assets/pwa/jarvis-nova-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "ช่วยแปลภาษา",
+      "short_name": "ช่วยแปลภาษา",
+      "description": "Translate a conversation",
+      "url": "/?mode=interpret",
+      "icons": [
+        {
+          "src": "/assets/pwa/jarvis-nova-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    }
   ]
 }
