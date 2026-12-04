@@ -801,12 +801,18 @@ wss.on("connection", (ws, req) => {
       // เปิดเมื่อเลือก Soniox ในเมนูหู หรือเลือกเสียง Soniox ("sx:<ชื่อ>", "sx:random") ส่งข้อความชนิดเดิม (user_text, sources, speech, audio)
       // ต่อ Soniox ไม่ได้ = ใช้ระบบเดิมด้านล่าง
       const openSoniox = async () => {
+        // ปาก: เลือกเสียง Paxa/ElevenLabs ในเมนูเสียง = ใช้เสียงนั้น ไม่งั้นเสียง Soniox
+        // (5 ธ.ค. 2569 เสียง Soniox อ่าน "ต้นหน" เป็น "ต้นเหิน" ไม่แน่นอนทุกรอบ Paxa อ่านถูกทั้ง 3 ประโยคที่เจ้าของฟัง)
+        const otherMouth = String(msg.voice).startsWith("sx:") ? null : paxaVoice;
         const sxVoice = sonioxVoiceFrom(msg.voice);
-        const sxSpeaker = sonioxGender(sxVoice);
+        const mouthName = !otherMouth ? `Soniox ${sxVoice}` : isElevenVoice(otherMouth) ? "ElevenLabs" : `Paxa ${otherMouth}`;
+        const sxSpeaker = otherMouth ? speaker : sonioxGender(sxVoice);
         const history = [];
         let tail = Promise.resolve();
         // เสียงชิ้นแรกมากับข้อความคำตอบ ("speech") ชิ้นต่อไปเป็น "audio" เล่นต่อกันระหว่างที่ Soniox ยังสร้าง
         const speak = (text) => {
+          // Paxa/ElevenLabs: แบ่งช่วงเหมือนคำตอบ Haiku ในระบบเดิม (speakAll) แต่รอจนครบ คำถามถัดไปจึงไม่ซ้อน
+          if (otherMouth) return Promise.all(splitForSpeech(text, 60, 400).map((part) => speakPaxa(part, true)));
           let first = true;
           return sonioxSpeak({
             apiKey: config.sonioxApiKey,
@@ -830,7 +836,7 @@ wss.on("connection", (ws, req) => {
           try {
             const found = await searchTeachings(await toThaiQuery(await standaloneQuestion(question, history, chat)), mode);
             const { text, cites } = await haikuAnswer(mode, withHistory(question, history), found, length, sxSpeaker, lang);
-            console.log(`soniox ${sxVoice}: ถาม ${question.slice(0, 120)} | ที่มา ${cites.length}`);
+            console.log(`soniox ${mouthName}: ถาม ${question.slice(0, 120)} | ที่มา ${cites.length}`);
             if (cites.length) send({ type: "sources", items: cites });
             history.push({ q: question, a: text });
             history.splice(0, history.length - 2);
@@ -861,10 +867,10 @@ wss.on("connection", (ws, req) => {
             length = level; // ใช้กับคำตอบถัดไป
             send({ type: "length", length });
           };
-          console.log(`soniox: ${sxVoice}`);
-          send({ type: "ready", voice: `Soniox ${sxVoice}`, ear: "Soniox", length, mode });
-          // หน้าเว็บแสดงชื่อเสียง Gemini ที่เลือกไว้: บอกชื่อเสียง Soniox ที่สุ่มได้เป็นบรรทัดระบบ (ช่วงทดลอง)
-          send({ type: "error", message: `ทดลองเสียง Soniox: ${sxVoice} (${sxSpeaker === "female" ? "หญิง" : "ชาย"})` });
+          console.log(`soniox: ${mouthName}`);
+          send({ type: "ready", voice: mouthName, ear: "Soniox", length, mode });
+          // บอกเสียงที่ใช้จริงเป็นบรรทัดระบบ (Soniox สุ่มได้) ช่วงทดลอง
+          send({ type: "error", message: otherMouth ? `หู Soniox · เสียง ${mouthName}` : `ทดลองเสียง Soniox: ${sxVoice} (${sxSpeaker === "female" ? "หญิง" : "ชาย"})` });
           return true;
         } catch (e) {
           console.error("soniox connect failed, using Gemini:", e.message);
