@@ -46,7 +46,7 @@ import { createFx } from "./fx.mjs";
 import { createThailandAsk } from "./thailand.mjs";
 import { createFollowups } from "./followups.mjs";
 import { rescueSilentSearch } from "./silent-search.mjs";
-import { createSonioxEar, pickSonioxVoice, sonioxGender, sonioxSpeak, standaloneQuestion, withHistory } from "./soniox.mjs";
+import { createSonioxEar, SONIOX_MENU, sonioxGender, sonioxSpeak, sonioxVoiceFrom, standaloneQuestion, withHistory } from "./soniox.mjs";
 import { MAX_FILE, READ_FILE_TOOL, READ_LINK_TOOL, createLinkReader, toContent } from "./links.mjs";
 import { createSpeakerGate, createVoiceprints } from "./voiceprints.mjs";
 
@@ -637,7 +637,7 @@ const server = createServer(async (req, res) => {
     res.writeHead(200, { "content-type": MIME[".json"], "cache-control": "no-store" });
     // elevenVoices: เลือกได้ทุกคน แต่ใช้จริงได้เฉพาะรหัสเจ้าของ (คนอื่นจะได้เสียง Gemini แทน)
     // pronounce: คำอ่านเฉพาะ NOVA บน PC เอาไปใส่ system prompt ของ Gemini (แก้ที่ pronounce.mjs ที่เดียว)
-    res.end(JSON.stringify({ paxaVoices: paxa ? PAXA_VOICES : {}, elevenVoices: await elevenVoiceList(), elevenEar: !!eleven, pronounce: pronounceWords() }));
+    res.end(JSON.stringify({ paxaVoices: paxa ? PAXA_VOICES : {}, elevenVoices: await elevenVoiceList(), elevenEar: !!eleven, sonioxVoices: config.sonioxApiKey ? SONIOX_MENU : {}, sonioxEar: !!config.sonioxApiKey, pronounce: pronounceWords() }));
     return;
   }
   const filePath = normalize(join(publicDir, urlPath));
@@ -798,9 +798,10 @@ wss.on("connection", (ws, req) => {
       // เพศของเสียงที่จะได้ยินจริง (Paxa/ElevenLabs ถ้าเลือก ไม่งั้นเสียง Gemini) -> คำลงท้ายครับ/ค่ะ ให้ตรง
       const speaker = await voiceGender(paxaVoice || voice);
       // โหมดธรรมะ + รหัสเจ้าของ (ทดลอง 4 ธ.ค. 2569): Soniox ฟังและพูด Haiku ค้นคลังแล้วตอบ ไม่ใช้ Gemini Live (soniox.mjs)
-      // ส่งข้อความชนิดเดิม (user_text, sources, speech, audio) หน้าเว็บไม่ต้องแก้ ต่อ Soniox ไม่ได้ = ใช้ระบบเดิมด้านล่าง
+      // เปิดเมื่อเลือก Soniox ในเมนูหู หรือเลือกเสียง Soniox ("sx:<ชื่อ>", "sx:random") ส่งข้อความชนิดเดิม (user_text, sources, speech, audio)
+      // ต่อ Soniox ไม่ได้ = ใช้ระบบเดิมด้านล่าง
       const openSoniox = async () => {
-        const sxVoice = pickSonioxVoice();
+        const sxVoice = sonioxVoiceFrom(msg.voice);
         const sxSpeaker = sonioxGender(sxVoice);
         const history = [];
         let tail = Promise.resolve();
@@ -870,7 +871,9 @@ wss.on("connection", (ws, req) => {
           return false;
         }
       };
-      if (mode === "dhamma" && isOwner && config.sonioxApiKey && compose && searchTeachings && !useFake && !pair && (await openSoniox())) return;
+      const wantSoniox = msg.ear === "soniox" || String(msg.voice).startsWith("sx:");
+      if (wantSoniox && mode === "dhamma" && isOwner && config.sonioxApiKey && compose && searchTeachings && !useFake && !pair && (await openSoniox())) return;
+      if (wantSoniox) send({ type: "error", message: "ครั้งนี้ใช้ Gemini แทน Soniox (Soniox ใช้ได้เฉพาะโหมดถามธรรมะ ด้วยรหัสเจ้าของ)" });
       const buildPrompt = async () => pair
         ? interpretPrompt(...pair) + geminiSpeakerRule(speaker)
         : (mode === "nova"

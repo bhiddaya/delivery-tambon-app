@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
-import { createSonioxEar, sonioxSpeak, SONIOX_VOICES, pickSonioxVoice, sonioxGender, withHistory, standaloneQuestion } from "../src/soniox.mjs";
+import { createSonioxEar, sonioxSpeak, SONIOX_VOICES, SONIOX_MENU, pickSonioxVoice, sonioxGender, sonioxVoiceFrom, withHistory, standaloneQuestion } from "../src/soniox.mjs";
 
 // WebSocket ปลอม: จำ header ที่ส่งมาและทุกเฟรมที่ส่งออก
 class FakeWS extends EventEmitter {
@@ -121,6 +121,17 @@ test("voices: owner-approved list, random pick and gender", () => {
   assert.equal(sonioxGender(SONIOX_VOICES.male[2]), "male");
   assert.equal(sonioxGender("Yuki"), "female");
   assert.equal(sonioxGender("Nobody"), null);
+});
+
+test("menu lists random + every voice; menu value picks that voice or random", () => {
+  const ids = Object.keys(SONIOX_MENU);
+  assert.equal(ids[0], "sx:random");
+  assert.equal(ids.length, 1 + SONIOX_VOICES.female.length + SONIOX_VOICES.male.length);
+  assert.equal(SONIOX_MENU["sx:Yuki"], "Soniox Yuki (หญิง)");
+  assert.equal(sonioxVoiceFrom("sx:Kenji"), "Kenji");
+  assert.equal(sonioxVoiceFrom("sx:random", () => 0), "Yuki");
+  assert.equal(sonioxVoiceFrom("Charon", () => 0.99), SONIOX_VOICES.male[4]);
+  assert.equal(sonioxVoiceFrom(undefined, () => 0), "Yuki");
 });
 
 test("withHistory keeps the last 2 turns before the new question", () => {

@@ -413,7 +413,7 @@ let pendingWho = ""; // ชื่อคนพูด (จากลายเสี
 // เสียง Paxa Labs แสดงเฉพาะเมื่อเซิร์ฟเวอร์มี key
 fetch("/config.json")
   .then((r) => r.json())
-  .then(({ paxaVoices, elevenVoices, elevenEar, pronounce }) => {
+  .then(({ paxaVoices, elevenVoices, elevenEar, sonioxVoices, sonioxEar, pronounce }) => {
     unsay = makeUnsay(pronounce);
     const addGroup = (key, voices) => {
       const ids = Object.keys(voices || {});
@@ -427,9 +427,10 @@ fetch("/config.json")
     };
     addGroup("paxaGroup", paxaVoices);
     addGroup("elevenGroup", elevenVoices);
+    addGroup("sonioxGroup", sonioxVoices);
     syncLanguageVoice();
     updateSpeed(); // เสียงที่บันทึกไว้อาจเป็น Paxa/ElevenLabs ที่เพิ่งโหลดมา
-    if (elevenEar) {
+    if (elevenEar || sonioxEar) {
       $("earBox").hidden = false;
       $("ear").value = readStore(KEYS.ear) || "gemini";
     }
@@ -689,7 +690,8 @@ function handle(msg) {
     case "ready":
       sessionReady = true;
       document.body.dataset.connected = "true";
-      statusEl.textContent = `${modeName(msg.mode)} · ${voiceSel.selectedOptions[0]?.text || msg.voice} · ${t("ready")}`;
+      // Soniox สุ่มเสียงได้: แสดงชื่อเสียงที่เซิร์ฟเวอร์ใช้จริง ไม่ใช่ที่เลือกในเมนู
+      statusEl.textContent = `${modeName(msg.mode)} · ${msg.ear === "Soniox" ? msg.voice : voiceSel.selectedOptions[0]?.text || msg.voice} · ${t("ready")}`;
       if (micStream && !proc) startMic(); // ต่อใหม่หลังหลุด: ไมค์ทำงานอยู่แล้ว ไม่ต้องต่อซ้ำ
       if (micStream) watchTalk(true);
       refreshCommunication();

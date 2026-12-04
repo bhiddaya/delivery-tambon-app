@@ -115,6 +115,17 @@ const ALL = [...SONIOX_VOICES.female, ...SONIOX_VOICES.male];
 export const pickSonioxVoice = (rand = Math.random) => ALL[Math.min(ALL.length - 1, Math.floor(rand() * ALL.length))];
 export const sonioxGender = (name) =>
   SONIOX_VOICES.female.includes(name) ? "female" : SONIOX_VOICES.male.includes(name) ? "male" : null;
+// เมนูเสียงบนหน้าเว็บ (เจ้าของสั่ง "เพิ่มในเมนู" 4 ธ.ค.): ค่า "sx:<ชื่อ>" และ "sx:random" = สุ่ม
+export const SONIOX_MENU = Object.fromEntries([
+  ["sx:random", "Soniox สุ่มเสียง"],
+  ...SONIOX_VOICES.female.map((n) => [`sx:${n}`, `Soniox ${n} (หญิง)`]),
+  ...SONIOX_VOICES.male.map((n) => [`sx:${n}`, `Soniox ${n} (ชาย)`]),
+]);
+// ค่าจากเมนู -> ชื่อเสียง; สุ่ม/เสียงของระบบอื่น/ค่าแปลก = สุ่ม
+export const sonioxVoiceFrom = (value, rand) => {
+  const name = String(value ?? "").replace(/^sx:/, "");
+  return sonioxGender(name) ? name : pickSonioxVoice(rand);
+};
 
 // คำถามต่อเนื่อง ("ขยายความข้อที่ 2") ค้นคลังตรง ๆ ได้หนังสือผิดเรื่อง (วัด 4 ธ.ค.): ให้ Haiku เขียนเป็นคำถามที่เข้าใจได้เองก่อนค้น
 // chat = createChat() ของ compose.mjs; ไม่มีบทสนทนาก่อนหน้า/ไม่มี chat/เรียกไม่สำเร็จ = ใช้คำถามเดิม
