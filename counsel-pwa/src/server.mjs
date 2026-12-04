@@ -33,6 +33,8 @@ import {
   createChunker,
   createEleven,
   createPaxa,
+  changeTempo,
+  isMostlyThai,
   keepSpaces,
   pcmChunks,
   splitForSpeech,
@@ -156,8 +158,20 @@ const geminiTtsQueued = (text, voiceName) => {
   return job;
 };
 // speed: ความเร็วพูด 0.7-1.2 (แถบเลื่อนบนเว็บและ NOVA บน PC) ใช้ได้กับ Paxa และ ElevenLabs เท่านั้น
+// เสียง Soniox "sx:<ชื่อ>" สำหรับ NOVA บน PC (/api/tts ทีละท่อน) เจ้าของแจ้ง 5 ธ.ค. 2569 "ยังไม่มีเสียง soniox ใน nova pc"
+// ไม่รับ "sx:random": PC ขอเสียงทีละท่อน ถ้าสุ่มทุกท่อน เสียงจะเปลี่ยนกลางคำตอบ
+const isSonioxVoice = (v) => !!config.sonioxApiKey && typeof v === "string" && v.startsWith("sx:") && !!sonioxGender(v.slice(3));
+async function sonioxPcm(text, voice, speed) {
+  const parts = [];
+  // ponytail: ไทย/อังกฤษเท่านั้น ภาษาอื่นอ่านด้วยสำเนียงอังกฤษ ส่งภาษาที่เลือกใน NOVA มาด้วยถ้าต้องการ
+  await sonioxSpeak({ apiKey: config.sonioxApiKey, text, voice: voice.slice(3), lang: isMostlyThai(text) ? "th" : "en", onAudio: (pcm) => parts.push(pcm) });
+  const pcm = Buffer.concat(parts);
+  return speed === 1 ? pcm : changeTempo(pcm, speed).catch(() => pcm); // ปรับไม่ได้ก็พูดความเร็วปกติ
+}
 const synth = (text, voice, speed = 1) =>
-  isGeminiTtsVoice(voice)
+  isSonioxVoice(voice)
+    ? sonioxPcm(text, voice, speed)
+    : isGeminiTtsVoice(voice)
     ? geminiTtsQueued(sayWords(text), voice.slice("gemini:".length))
     : isElevenVoice(voice)
       ? eleven(text, voice.slice(ELEVEN_PREFIX.length), speed)
@@ -459,7 +473,7 @@ async function handleStt(req, res) {
   }
 }
 
-// POST /api/tts (รหัสเจ้าของ): NOVA บน PC พูดด้วยเสียง Paxa หรือ ElevenLabs ("el:<voice_id>") ผ่านคิวเดียวกับเว็บ
+// POST /api/tts (รหัสเจ้าของ): NOVA บน PC พูดด้วยเสียง Paxa, ElevenLabs ("el:<voice_id>") หรือ Soniox ("sx:<ชื่อ>") ผ่านคิวเดียวกับเว็บ
 // body { text, voice } -> pcm 16 บิต 24 kHz mono
 const ttsLimiter = createDailyLimiter(3000);
 async function handleTts(req, res) {
@@ -471,7 +485,7 @@ async function handleTts(req, res) {
     speed = speedOf(d.speed ?? 1);
     // raw = ข้อความที่ Haiku เขียน (เก็บช่องว่าง) ไม่ใช่ raw = คำถอดเสียงของ Gemini (ลบช่องว่างกลางคำ)
     text = d.raw ? keepSpaces(String(d.text || "").slice(0, 2000)) : tidyThai(String(d.text || "").slice(0, 800));
-    voice = (paxa && PAXA_VOICES[d.voice]) || isElevenVoice(d.voice) || isGeminiTtsVoice(d.voice) ? d.voice : null;
+    voice = (paxa && PAXA_VOICES[d.voice]) || isElevenVoice(d.voice) || isGeminiTtsVoice(d.voice) || isSonioxVoice(d.voice) ? d.voice : null;
   } catch {
     return reply(res, 400, { error: "รูปแบบข้อมูลไม่ถูกต้อง" });
   }
