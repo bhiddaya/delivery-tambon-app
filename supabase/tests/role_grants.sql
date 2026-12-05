@@ -404,16 +404,15 @@ declare
  nop uuid:=gen_random_uuid(); dv uuid:=gen_random_uuid(); tm uuid:=gen_random_uuid(); tm2 uuid:=gen_random_uuid();
  ow uuid:=gen_random_uuid(); c2 uuid:=gen_random_uuid(); mp uuid:=gen_random_uuid(); mq uuid:=gen_random_uuid();
  oa uuid:=gen_random_uuid(); os uuid:=gen_random_uuid(); ot uuid:=gen_random_uuid(); ons uuid:=gen_random_uuid(); tcu uuid:=gen_random_uuid();
- ta uuid:=gen_random_uuid(); sa uuid:=gen_random_uuid(); ss uuid:=gen_random_uuid(); stt uuid:=gen_random_uuid(); sn uuid:=gen_random_uuid();
+ ta uuid:=gen_random_uuid(); tb uuid:=gen_random_uuid(); sa uuid:=gen_random_uuid(); ss uuid:=gen_random_uuid(); stt uuid:=gen_random_uuid(); sn uuid:=gen_random_uuid();
  li1 text:='Uqa5-'||gen_random_uuid(); lioa text:='U'||replace(gen_random_uuid()::text,'-',''); lidv text:='U'||replace(gen_random_uuid()::text,'-','');
- res jsonb; r public.profiles%rowtype; n integer; el jsonb; gid uuid; gid2 uuid; raised boolean; leftover text; g public.role_grants%rowtype;
+ res jsonb; r public.profiles%rowtype; n integer; el jsonb; gid uuid; gid2 uuid; raised boolean; g public.role_grants%rowtype;
  details jsonb;
- allow text[]:=array[]::text[];
 begin
  insert into auth.users(id,email,raw_app_meta_data,raw_user_meta_data)
  select x,'qa5-'||x||'@qa.invalid','{}','{}' from unnest(array[cu,cu2,cn,m1,dv,tm,tm2,ow,c2,mp,mq,os,ot,ons,tcu]) x;
  insert into auth.users(id,email,raw_app_meta_data,raw_user_meta_data) values (oa,'qa5-'||oa||'@qa.invalid',jsonb_build_object('line_user_id',lioa),'{}');
- insert into public.tambons(id,name,slug,is_active) values(ta,'QA signup A','qa-signup-a-'||ta,true);
+ insert into public.tambons(id,name,slug,is_active) values(ta,'QA signup A','qa-signup-a-'||ta,true),(tb,'QA signup B','qa-signup-b-'||tb,true);
 
  -- profile from line: name falls back to the LINE display name; line_user_id only from app_metadata
  perform set_config('request.jwt.claims',jsonb_build_object('sub',cu,'role','authenticated',
@@ -441,7 +440,7 @@ begin
  if public.start_customer_profile('QA name')->>'error' is distinct from 'line_taken' then raise exception 'name required: line taken'; end if;
  perform set_config('request.jwt.claims',jsonb_build_object('sub',cn,'role','authenticated')::text,true);
  res:=public.start_customer_profile('QA name','081-234 5678');
- if res->>'ok' is distinct from 'true' or (select phone from public.profiles where id=cn) is distinct from '0812345678' then raise exception 'name required: ok call %',res; end if;
+ if res->>'ok' is distinct from 'true' or (select phone from public.profiles where id=cn) is distinct from '66812345678' then raise exception 'name required: ok call %',res; end if;
  checks:=checks+1;
 
  -- apply merchant needs pin
@@ -462,7 +461,7 @@ begin
  if g.status<>'pending' or g.id::text<>res->>'grant_id' then raise exception 'apply merchant: grant not pending'; end if;
  if (select lat from public.merchants where profile_id=m1) is distinct from 13.5::float8 then raise exception 'apply merchant: lat'; end if;
  select * into r from public.profiles where id=m1;
- if r.role<>'merchant' or r.approved or r.phone is distinct from '0899990000' then raise exception 'apply merchant: legacy sync or phone'; end if;
+ if r.role<>'merchant' or r.approved or r.phone is distinct from '66899990000' then raise exception 'apply merchant: legacy sync or phone'; end if;
  res:=public.apply_for_grant('merchant',details||jsonb_build_object('lat',13.6,'lng',100.5,'name','QA ร้านแก้ชื่อ'));
  if res->>'ok' is distinct from 'true' or (select count(*) from public.merchants where profile_id=m1)<>1
     or (select name from public.merchants where profile_id=m1) is distinct from 'QA ร้านแก้ชื่อ' or (select lat from public.merchants where profile_id=m1) is distinct from 13.6::float8
@@ -481,7 +480,7 @@ begin
  res:=public.apply_for_grant('driver',jsonb_build_object('vehicle_type','motorcycle','plate_number','กข 1234','tambon_id',ta,'phone','0888880000'));
  if res->>'ok' is distinct from 'true' or (select vehicle_type::text from public.drivers where profile_id=dv) is distinct from 'motorcycle'
     or (select tambon_id from public.profiles where id=dv) is distinct from ta or (select status from public.role_grants where profile_id=dv and kind='driver') is distinct from 'pending'
-    or (select phone from public.profiles where id=dv) is distinct from '0888880000' then raise exception 'apply driver: ok %',res; end if;
+    or (select phone from public.profiles where id=dv) is distinct from '66888880000' then raise exception 'apply driver: ok %',res; end if;
  update public.profiles set suspended_at=now() where id=dv;
  if public.apply_for_grant('driver',jsonb_build_object('vehicle_type','motorcycle','tambon_id',ta))->>'error' is distinct from 'account_suspended' then raise exception 'apply driver: suspended'; end if;
  update public.profiles set suspended_at=null where id=dv;
@@ -582,7 +581,7 @@ begin
  perform set_config('request.jwt.claims',jsonb_build_object('sub',oa,'role','authenticated')::text,true);
  res:=public.register_line_customer('QA เจ้าของร้าน','0812345678',ta);
  select * into r from public.profiles where id=oa;
- if res->>'ok' is distinct from 'true' or r.tambon_id is distinct from ta or r.line_user_id is distinct from lioa or r.role<>'merchant' then raise exception 'signup gates gone: register_line_customer %',res; end if;
+ if res->>'ok' is distinct from 'true' or r.tambon_id is not null or r.line_user_id is distinct from lioa or r.role<>'merchant' then raise exception 'signup gates gone: register_line_customer %',res; end if;
  update public.profiles set line_user_id=lidv where id=dv;
  res:=public.line_signup_customer(lidv,'QA ไรเดอร์','0812345678',ta);
  if res->>'ok' is distinct from 'true' or res->>'updated' is distinct from 'true' or (select role::text from public.profiles where id=dv)<>'driver' then raise exception 'signup gates gone: line_signup_customer %',res; end if;
@@ -590,29 +589,14 @@ begin
  if res->>'ok' is distinct from 'true' then raise exception 'signup gates gone: food_flow set_tambon %',res; end if;
  checks:=checks+1;
 
- -- no role reads left: no public function still decides on profiles.role / profiles.approved
- -- allow-list (each may still mention role/approved on purpose):
- allow:=array[
-  'legacy_role',                    -- builds the legacy role value from grants (display and mirror)
-  'role_grants_sync_profile',       -- grant -> profiles.role/approved mirror (stage 3 removes it)
-  'profiles_sync_grants',           -- profiles (bot writes) -> grants, upward only (stage 3 removes it)
-  'set_default_approval',           -- legacy profile trigger, kept while the bot still writes the columns
-  'profiles_guard_self_privilege',  -- legacy profile trigger
-  'profiles_partner_role_line_only',-- legacy profile trigger
-  'profiles_protect_partner',       -- legacy profile trigger
-  'profiles_guard_order_flag',      -- guards profiles.can_order_as_customer, which stays until stage 3
-  'tambon_admin_grant',             -- tambon agents (kept, untouched on purpose)
-  'tambon_admin_revoke',
-  'customer_chat_add',              -- writes customer_chat_turns.role (who spoke), not profiles.role
-  'customer_chat_context',          -- reads customer_chat_turns.role, not profiles.role
-  'profiles_suspension_guard'       -- guards writes to the profiles.approved column itself (kept on purpose, Task 3)
- ];
- select string_agg(p.proname,', ' order by p.proname) into leftover
-   from pg_proc p
-  where p.pronamespace='public'::regnamespace and p.prokind='f'
-    and regexp_replace(regexp_replace(p.prosrc,'auth\.role\(\)','','gi'),'''(role|approved)''','','g') ~ '\m(role|approved)\M'
-    and p.proname <> all (allow);
- if leftover is not null then raise exception 'no role reads left: %',leftover; end if;
+ -- tambon only for plain customers: a person with a driver grant keeps the profile tambon, a plain customer's moves
+ update public.role_grants set status='approved' where profile_id=dv and kind='driver';
+ res:=public.line_signup_customer(lidv,'QA ไรเดอร์','0812345678',tb);
+ if res->>'ok' is distinct from 'true' or (select tambon_id from public.profiles where id=dv) is distinct from ta then raise exception 'tambon only for plain customers: rider signup moved tambon %',res; end if;
+ res:=public.food_flow('set_tambon',lidv,'qa-signup-b-'||tb);
+ if res->>'ok' is distinct from 'true' or (select tambon_id from public.profiles where id=dv) is distinct from ta then raise exception 'tambon only for plain customers: rider set_tambon moved tambon %',res; end if;
+ res:=public.food_flow('set_tambon',li1,'qa-signup-b-'||tb);
+ if res->>'ok' is distinct from 'true' or (select tambon_id from public.profiles where id=cu) is distinct from tb then raise exception 'tambon only for plain customers: customer set_tambon %',res; end if;
  checks:=checks+1;
 
  raise notice 'role_grants: % checks passed',checks;

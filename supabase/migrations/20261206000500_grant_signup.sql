@@ -3,7 +3,7 @@
 -- the role gates removed; signatures, volatility, SECURITY DEFINER-ness and grants are unchanged (create or replace
 -- keeps ACLs). The 4 legacy profile triggers are unchanged on purpose (the LINE bot still writes those columns).
 
--- food_flow: no role gate on the tambon choice (every account may set it); profile inserts use the column default; shop owner needs an approved merchant grant.
+-- food_flow: the tambon choice is saved only for a plain customer (no merchant/driver/owner grant, same as the old role gate); profile inserts use the column default; shop owner needs an approved merchant grant.
 CREATE OR REPLACE FUNCTION public.food_flow(p_action text, p_user text, p_arg text DEFAULT NULL::text)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -43,7 +43,7 @@ begin
     if v_profile is null then
       insert into public.profiles(full_name, line_user_id, tambon_id)
       values ('ลูกค้า LINE', p_user, v_new.id) returning id into v_profile;
-    else
+    elsif public.legacy_role(v_profile) = 'customer' then
       update public.profiles set tambon_id = v_new.id where id = v_profile;
     end if;
     return public.food_flow('shops', p_user) || jsonb_build_object('tambon_set', v_new.name);
@@ -156,7 +156,7 @@ begin
   return jsonb_build_object('ok', false, 'error', 'unknown_action');
 end $function$;
 
--- liff_order: every account may order (no can_order_as_customer or role gate); the shop owner needs an approved merchant grant; profile insert uses the column default.
+-- liff_order: every account may order (no can_order_as_customer or role gate), but the profile tambon moves only for a plain customer; the shop owner needs an approved merchant grant; profile insert uses the column default.
 CREATE OR REPLACE FUNCTION public.liff_order(p_user text, p_text text)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -316,7 +316,7 @@ begin
   if v_profile is null then
     insert into public.profiles(full_name, line_user_id, tambon_id)
     values ('ลูกค้า LINE', p_user, v_shop.tambon_id) returning id into v_profile;
-  elsif v_ptambon is distinct from v_shop.tambon_id then
+  elsif v_ptambon is distinct from v_shop.tambon_id and public.legacy_role(v_profile) = 'customer' then
     update public.profiles set tambon_id = v_shop.tambon_id where id = v_profile;
   end if;
 
@@ -500,7 +500,7 @@ begin
   return r;
 end $function$;
 
--- register_line_customer: any account (merchant, rider, team too) may set name, phone and tambon; new profiles use the column default.
+-- register_line_customer: any account may set name and phone, the tambon is saved only for a plain customer; new profiles use the column default.
 CREATE OR REPLACE FUNCTION public.register_line_customer(p_name text, p_phone text, p_tambon_id uuid)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -528,7 +528,7 @@ begin
   end if;
   if p.id is not null then
     update public.profiles set full_name=btrim(p_name), phone=phone_no, line_user_id=line_id,
-      tambon_id=p_tambon_id
+      tambon_id=case when public.legacy_role(u)='customer' then p_tambon_id else p.tambon_id end
       where id=u;
     return jsonb_build_object('ok',true,'tambon_id',p_tambon_id);
   end if;
@@ -537,7 +537,7 @@ begin
   return jsonb_build_object('ok',true,'tambon_id',p_tambon_id);
 end $function$;
 
--- line_signup_customer: no use_existing_account gate (any account may update its details); new profiles use the column default.
+-- line_signup_customer: no use_existing_account gate (any account may update name and phone), the tambon is saved only for a plain customer; new profiles use the column default.
 CREATE OR REPLACE FUNCTION public.line_signup_customer(p_line_user_id text, p_name text, p_phone text, p_tambon_id uuid)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -556,7 +556,8 @@ begin
   select * into p from public.profiles where line_user_id=p_line_user_id for update;
   if p.id is not null and p.suspended_at is not null then return jsonb_build_object('ok',false,'error','account_suspended'); end if;
   if p.id is not null then
-    update public.profiles set full_name=btrim(p_name), phone=phone_no, tambon_id=p_tambon_id where id=p.id;
+    update public.profiles set full_name=btrim(p_name), phone=phone_no,
+      tambon_id=case when public.legacy_role(p.id)='customer' then p_tambon_id else p.tambon_id end where id=p.id;
     return jsonb_build_object('ok',true,'updated',true,'tambon_id',p_tambon_id);
   end if;
   insert into public.profiles(id,full_name,phone,tambon_id,line_user_id)
@@ -588,7 +589,7 @@ begin
     return jsonb_build_object('ok', false, 'error', 'line_taken');
   end if;
   begin
-    insert into public.profiles(id, full_name, phone, line_user_id) values (u, v_name, v_phone, v_line);
+    insert into public.profiles(id, full_name, phone, line_user_id) values (u, v_name, '66' || substr(v_phone, 2), v_line);
   exception when unique_violation then
     return jsonb_build_object('ok', false, 'error', 'line_taken');
   end;
@@ -647,7 +648,7 @@ begin
   end if;
 
   -- all checks passed: write
-  if v_phone is not null then update public.profiles set phone = v_phone where id = u; end if;
+  if v_phone is not null then update public.profiles set phone = '66' || substr(v_phone, 2) where id = u; end if;
   if p_kind = 'merchant' then
     select id into v_mid from public.merchants where profile_id = u order by created_at, id limit 1 for update;
     if v_mid is null then
