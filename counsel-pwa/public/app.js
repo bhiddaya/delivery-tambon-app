@@ -316,7 +316,8 @@ function openConversation() {
 }
 document.querySelector(".settings-link").onclick = openSettings;
 $("settingsButton").onclick = openSettings;
-$("novaVoice").onclick = () => openConversation();
+// เปิดจากเมนูลัด/ลิงก์โหมดเดียว (?mode=): กดปุ่ม NOVA แล้วเริ่มคุยโหมดนั้นเลย ไม่ต้องผ่านหน้าเลือกเรื่อง (เจ้าของสั่ง 5 ธ.ค. 2569)
+$("novaVoice").onclick = () => (DEEP_MODES.includes(deepMode) ? beginVoiceConversation(deepMode) : openConversation());
 $("settingsPanel").addEventListener("toggle", () => {
   if (!$("settingsPanel").open) return;
   if (!settingsDialog.open) openSettings($("accessPanel").open ? "access" : "display");
