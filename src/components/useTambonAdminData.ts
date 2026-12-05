@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { useSession } from "@/lib/session-context";
 import type { OrderRow } from "@/lib/domain";
 import type { Tables } from "@/lib/types";
 import type { DriverInfo, MerchantInfo } from "@/lib/tambon-admin";
@@ -13,7 +12,6 @@ import type { DriverInfo, MerchantInfo } from "@/lib/tambon-admin";
  * selectedId = ตำบลที่เลือกใน AdminTambonPicker (null = ทุกตำบลที่ดูแล)
  */
 export function useTambonAdminData(selectedId: string | null) {
-  const { profile } = useSession();
   const [scope, setScope] = useState<string[] | "all" | null>(null);
   const [orders, setOrders] = useState<OrderRow[]>([]);
   const [settlements, setSettlements] = useState<Tables<"settlements">[]>([]);
@@ -26,15 +24,6 @@ export function useTambonAdminData(selectedId: string | null) {
 
   const load = useCallback(async () => {
     const supabase = createClient();
-    let allowed: string[] | "all";
-    if (profile.role === "superadmin") {
-      allowed = "all";
-    } else {
-      const { data: scopes } = await supabase.from("admin_scopes").select("tambon_id").eq("profile_id", profile.id);
-      const ids = new Set((scopes ?? []).map((s) => s.tambon_id).filter(Boolean) as string[]);
-      if (profile.role === "admin" && profile.tambon_id) ids.add(profile.tambon_id);
-      allowed = [...ids];
-    }
     const since = new Date();
     since.setDate(since.getDate() - 30);
     // เลือกตำบลแล้วให้ฐานข้อมูลกรองเลย ไม่ดึงทั้งประเทศมากรองในเบราว์เซอร์
@@ -60,7 +49,7 @@ export function useTambonAdminData(selectedId: string | null) {
     (mi ?? []).forEach((x) => (counts[x.merchant_id] = (counts[x.merchant_id] ?? 0) + 1));
     const map: Record<string, Tables<"profiles">> = {};
     (p ?? []).forEach((x) => (map[x.id] = x));
-    setScope(allowed);
+    setScope("all"); // ทีมงานดูแลทุกตำบล — RLS ตัดสินว่าเห็นแถวไหน
     setOrders(o ?? []);
     setSettlements(s ?? []);
     setMerchantRows(m ?? []);
@@ -69,7 +58,7 @@ export function useTambonAdminData(selectedId: string | null) {
     setMenuCounts(counts);
     setNow(Date.now());
     setLoading(false);
-  }, [profile.id, profile.role, profile.tambon_id, selectedId]);
+  }, [selectedId]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- initial data load on mount

@@ -5,7 +5,6 @@ import Link from "next/link";
 import QuickActions from "@/components/QuickActions";
 import { ArrowRight, CheckCircle2, RefreshCw } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
-import { useSession } from "@/lib/session-context";
 import { customerTotal, money, STATUS_LABEL, timeStr } from "@/lib/domain";
 import { bangkokDayStart, todoItems } from "@/lib/tambon-admin";
 import { tambonDisplayName } from "@/lib/tambon-choice";
@@ -14,20 +13,12 @@ import { DataState, PageIntro, Panel, StatCard, inputClass, secondaryButton } fr
 
 const ZERO_ID = "00000000-0000-0000-0000-000000000000";
 export default function AdminOverview() {
-  const { profile } = useSession();
   const [selectedId, setSelectedId] = useState("");
   const [days, setDays] = useState("1");
   const loader = useCallback(async () => {
     const db = createClient();
-    let scope: string[] | null = null;
-    if (profile.role !== "superadmin") {
-      const result = await db.from("admin_scopes").select("tambon_id").eq("profile_id", profile.id);
-      if (result.error) throw new Error("scope unavailable");
-      scope = [...new Set([...(result.data ?? []).map(s => s.tambon_id), ...(profile.role === "admin" && profile.tambon_id ? [profile.tambon_id] : [])].filter((x): x is string => Boolean(x)))];
-    }
-    let areasRequest = db.from("tambons").select("*").order("name");
-    if (scope) areasRequest = areasRequest.in("id", scope.length ? scope : [ZERO_ID]);
-    const areas = await areasRequest;
+    // ทีมงานดูแลทุกตำบล (เจ้าของ 4 ธ.ค. 2569) — โหลดทุกตำบลที่ RLS ให้เห็น ไม่กรองตำบลในเบราว์เซอร์
+    const areas = await db.from("tambons").select("*").order("name");
     if (areas.error) throw new Error("areas unavailable");
     const tambons = areas.data ?? [];
     if (selectedId && !tambons.some(t => t.id === selectedId)) throw new Error("unknown area");
@@ -58,7 +49,7 @@ export default function AdminOverview() {
       merchants: (shops.data ?? []).map(merchant => ({ merchant, profile: profiles.find(p => p.id === merchant.profile_id), menuCount: (menu.data ?? []).filter(m => m.merchant_id === merchant.id).length })),
       drivers: profiles.filter(p => p.role === "driver").map(profile => ({ profile, driver: (drivers.data ?? []).find(d => d.profile_id === profile.id) })),
     };
-  }, [profile.id, profile.role, profile.tambon_id, selectedId, days]);
+  }, [selectedId, days]);
   const { data, loading, error, refresh, updated } = useLiveData(loader, "orders,settlements,drivers,merchants,profiles,tambon_board_posts");
   const q = data?.current?.slug ? `?t=${encodeURIComponent(data.current.slug)}` : "";
   const todo = data ? todoItems({ tambon: data.current, orders: [...data.active, ...data.orders.filter(o => !data.active.some(a => a.id === o.id))], settlements: data.settlements, merchants: data.merchants, drivers: data.drivers, now: data.loaded, q }) : [];
