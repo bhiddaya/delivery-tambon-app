@@ -99,8 +99,12 @@ begin
             'จากบอท LINE หรือหน้าเว็บเดิม',
             case when new.approved then auth.uid() end, case when new.approved then now() end)
     on conflict (profile_id, kind) do update
-      set status = 'approved', approved_by = auth.uid(), approved_at = now()
-      where excluded.status = 'approved' and role_grants.status in ('pending','rejected');
+      set status = excluded.status,
+          reason = case when excluded.status = 'pending' then null else role_grants.reason end,
+          approved_by = case when excluded.status = 'approved' then auth.uid() end,
+          approved_at = case when excluded.status = 'approved' then now() end
+      where (excluded.status = 'approved' and role_grants.status in ('pending','rejected'))
+         or (excluded.status = 'pending' and role_grants.status = 'rejected');
     perform set_config('app.grant_sync','off',true);
   end if;
   return null;

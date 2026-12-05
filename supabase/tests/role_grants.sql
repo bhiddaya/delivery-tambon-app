@@ -66,6 +66,16 @@ begin
  if has_function_privilege('authenticated','public.grant_ok(uuid,text)','EXECUTE') then raise exception 'has_grant: grant_ok exposed'; end if;
  checks:=checks+1;
 
+ -- bot reapply after reject
+ insert into public.profiles(id,full_name,role,approved,is_test) values(e,'QA grants reapply','customer',true,true);
+ insert into public.role_grants(profile_id,kind,status,reason) values(e,'merchant','rejected','QA reject');
+ if (select role from public.profiles where id=e) <> 'customer' then raise exception 'bot reapply after reject: setup'; end if;
+ update public.profiles set role='merchant', approved=false where id=e;
+ select * into r from public.role_grants where profile_id=e and kind='merchant';
+ if r.status<>'pending' or r.reason is not null or r.approved_by is not null or r.approved_at is not null then raise exception 'bot reapply after reject'; end if;
+ if (select role from public.profiles where id=e) <> 'merchant' then raise exception 'bot reapply after reject: role'; end if;
+ checks:=checks+1;
+
  -- grants rls
  insert into public.role_grants(profile_id,kind,status) values(a,'driver','approved'),(b,'merchant','pending');
  perform set_config('request.jwt.claims',jsonb_build_object('sub',a,'role','authenticated')::text,true);
