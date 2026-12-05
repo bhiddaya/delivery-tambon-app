@@ -45,7 +45,7 @@ setup('superadmin');await mount('merchant');assert.deepEqual(navigations,['/view
 setup('superadmin');await mount('driver');assert.deepEqual(navigations,['/view-as?demo=driver']);await unmount();
 setup('superadmin');await mount('admin');assert.deepEqual(navigations,['/admin/workspace']);await unmount();
 // a button for a role the account does not hold explains why (and how to apply) instead of silently opening another page
-for(const [role,requested,text] of [['customer','merchant','ยังไม่ได้เป็นร้านค้า'],['customer','driver','ยังไม่ได้เป็นไรเดอร์'],['customer','admin','ยังไม่ได้เป็นตัวแทนตำบล'],['driver','merchant','ยังไม่ได้เป็นร้านค้า'],['merchant','driver','ยังไม่ได้เป็นไรเดอร์'],['admin','merchant','ยังไม่ได้เป็นร้านค้า']]){
+for(const [role,requested,text] of [['customer','merchant','ยังไม่ได้เป็นร้านค้า'],['customer','driver','ยังไม่ได้เป็นไรเดอร์'],['customer','admin','ยังไม่ได้เป็นทีมงาน'],['driver','merchant','ยังไม่ได้เป็นร้านค้า'],['merchant','driver','ยังไม่ได้เป็นไรเดอร์'],['admin','merchant','ยังไม่ได้เป็นร้านค้า']]){
  setup(role);await mount(requested);assert.equal(navigations.length,0,role+' pressing '+requested);assert(host.textContent.includes(text));await unmount();
 }
 setup('customer');await mount('merchant');assert(host.querySelector('a[href*="oaMessage"]'),'apply link opens the OA chat');assert(host.querySelector('a[href="/customer"]'),'link back to own home');await unmount();

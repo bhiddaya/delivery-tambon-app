@@ -11,7 +11,7 @@ const OA_APPLY = (text: string) => `https://line.me/R/oaMessage/@227eostj/?${enc
 const MISSING: Record<MissingRole, { title: string; text: string; apply: { label: string; href: string } }> = {
   merchant: { title: "บัญชีนี้ยังไม่ได้เป็นร้านค้า", text: "ถ้าต้องการขายของกับบวรไทย สมัครร้านค้าได้ทางแชท LINE", apply: { label: "สมัครร้านค้า", href: OA_APPLY("สมัครร้านค้า") } },
   driver: { title: "บัญชีนี้ยังไม่ได้เป็นไรเดอร์", text: "ถ้าต้องการรับงานส่งของ สมัครไรเดอร์ได้ทางแชท LINE", apply: { label: "สมัครไรเดอร์", href: OA_APPLY("สมัครไรเดอร์") } },
-  admin: { title: "บัญชีนี้ยังไม่ได้เป็นตัวแทนตำบล", text: "ตัวแทนตำบลต้องได้รับการแต่งตั้งจากส่วนกลาง ถ้าสนใจเปิดตำบลของคุณ ส่งคำขอได้ที่นี่", apply: { label: "ขอเปิดตำบล / สมัครเป็นตัวแทน", href: "/apply-tambon" } },
+  admin: { title: "บัญชีนี้ยังไม่ได้เป็นทีมงาน", text: "ทีมงานต้องได้รับการแต่งตั้งจากเจ้าของ ถ้าสนใจร่วมงานกับบวรไทย ทักแชท LINE ได้เลย", apply: { label: "ทักแชทเรื่องทีมงาน", href: OA_APPLY("สนใจเป็นทีมงาน") } },
 };
 
 export default function LineRoleEntry({ requested }: { requested: LineEntryRole }) {

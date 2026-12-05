@@ -3,18 +3,14 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { LayoutDashboard, Store, Bike, ClipboardList, Wallet, Settings, UserRound, LogOut, ShoppingBag, CheckCircle2, Newspaper, MapPin, X, Menu, WifiOff } from "lucide-react";
+import { LogOut, ShoppingBag, MapPin, X, Menu, WifiOff } from "lucide-react";
 import InstallPwa from "@/components/InstallPwa";
 import { createClient } from "@/lib/supabase/client";
 import { useSession } from "@/lib/session-context";
 import { homePathFor, ROLE_LABEL, type UserRole } from "@/lib/domain";
+import { navFor } from "@/lib/nav";
 import { appDeviceLabel, nameAppDevice } from "@/lib/web-push";
 
-const customer = [{ href: "/customer", label: "ค้นหาร้านค้า", icon: Store }, { href: "/customer/orders", label: "ออเดอร์ของฉัน", icon: ClipboardList }, { href: "/account", label: "บัญชีของฉัน", icon: UserRound }];
-const merchant = [{ href: "/merchant/orders", label: "ออเดอร์เข้าร้าน", icon: ClipboardList }, { href: "/merchant", label: "ร้านและเมนู", icon: Store }, { href: "/merchant/earnings", label: "รายรับ", icon: Wallet }, { href: "/account", label: "บัญชีของฉัน", icon: UserRound }];
-const driver = [{ href: "/driver", label: "งานจัดส่ง", icon: Bike }, { href: "/driver/earnings", label: "รายรับ", icon: Wallet }, { href: "/account", label: "บัญชีของฉัน", icon: UserRound }];
-const admin = [{ href: "/admin/workspace", label: "งานตัวแทนตำบล", icon: LayoutDashboard }, { href: "/admin", label: "ภาพรวมวันนี้", icon: LayoutDashboard }, { href: "/admin/orders", label: "จัดการออเดอร์", icon: ClipboardList }, { href: "/admin/people", label: "ร้านค้าและไรเดอร์", icon: Store }, { href: "/admin/approvals", label: "อนุมัติสมาชิก", icon: CheckCircle2 }, { href: "/admin/accounts", label: "บัญชีตำบล", icon: Wallet }, { href: "/admin/board", label: "ประกาศและเรื่องร้องเรียน", icon: Newspaper }, { href: "/admin/tambon-page", label: "ข้อมูลหน้าตำบล", icon: MapPin }, { href: "/admin/settings", label: "ตั้งค่าตำบล", icon: Settings }, { href: "/admin/referrals", label: "ส่วนแบ่งผู้แนะนำ", icon: Wallet }, { href: "/account", label: "บัญชีของฉัน", icon: UserRound }];
-const NAV = { customer, merchant, driver, admin, superadmin: admin };
 function onlineSubscribe(callback: () => void) { window.addEventListener("online", callback); window.addEventListener("offline", callback); return () => { window.removeEventListener("online", callback); window.removeEventListener("offline", callback); }; }
 
 export default function AppShell({ role, children }: { role: UserRole; children: ReactNode }) {
@@ -22,7 +18,8 @@ export default function AppShell({ role, children }: { role: UserRole; children:
   const effectiveRole = profile.role === "superadmin" ? "superadmin" : role;
   const pathname = usePathname();
   const router = useRouter();
-  const links = [...NAV[effectiveRole], {href:"/account/cashbook",label:"รายรับ–รายจ่ายส่วนตัว",icon:Wallet}, ...(effectiveRole==="superadmin" ? [{href:"/finance/cashbook",label:"บัญชีโครงการดิลิเวอรี่",icon:Wallet}] : [])];
+  const { main, more } = navFor(effectiveRole);
+  const links = [...main, ...more];
   const [menuOpen, setMenuOpen] = useState(false);
   const menuDialog = useRef<HTMLDialogElement>(null);
   // แอปบวรไทย: บอกหน้าซ้อมเสียงว่าเครื่องนี้ของใคร ทุกบทบาท (โหมดดูแทน profile เป็นของคนอื่น จึงไม่ส่ง)
@@ -37,7 +34,6 @@ export default function AppShell({ role, children }: { role: UserRole; children:
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const online = useSyncExternalStore(onlineSubscribe, () => navigator.onLine, () => true);
-  const mobileLinks = links.slice(0, (effectiveRole === "admin" || effectiveRole === "superadmin") ? 3 : 4);
   async function signOut() {
     setBusy(true); setError("");
     try { const result = await createClient().auth.signOut(); if (result.error) { setError("ออกจากระบบไม่สำเร็จ ลองอีกครั้ง"); return; } router.push("/delivery"); router.refresh(); }
@@ -61,7 +57,7 @@ export default function AppShell({ role, children }: { role: UserRole; children:
       {viewAs && <div role="status" className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 bg-marigold-tint px-5 py-3 text-sm text-marigold"><span>กำลังดูแทน <strong>{profile.full_name}</strong> · อ่านอย่างเดียว กดปุ่มไม่ได้</span><a href="/view-as" className="font-semibold underline">ออกจากโหมดดูแทน</a></div>}
       {/* ดูแทน: fieldset disabled ปิดทุกปุ่มและช่องกรอกในหน้า ลิงก์ยังกดดูหน้าอื่นได้ */}
       <main id="app-main" className="mx-auto max-w-6xl px-5 pb-28 pt-7 sm:px-8 sm:pt-9 lg:pb-10">{viewAs ? <fieldset disabled className="m-0 min-w-0 border-0 p-0"><legend className="contents"><div id="sound-slot" /></legend>{children}</fieldset> : children}</main>
-      <nav aria-label="เมนูมือถือ" className="fixed inset-x-0 bottom-0 z-30 flex border-t border-border bg-surface px-2 pb-[env(safe-area-inset-bottom)] lg:hidden">{mobileLinks.map(link => <Link key={link.href} href={link.href} aria-current={pathname === link.href ? "page" : undefined} className={`flex min-h-16 flex-1 flex-col items-center justify-center gap-1 text-sm font-semibold ${pathname === link.href ? "text-indigo" : "text-ink-soft"}`}><link.icon size={22} aria-hidden="true" />{link.label}</Link>)}{links.length > mobileLinks.length && <button type="button" onClick={() => setMenuOpen(true)} className="flex min-h-16 flex-1 flex-col items-center justify-center gap-1 text-sm text-ink-soft"><Menu size={22} aria-hidden="true" />เพิ่มเติม</button>}</nav>
+      <nav aria-label="เมนูมือถือ" className="fixed inset-x-0 bottom-0 z-30 flex border-t border-border bg-surface px-2 pb-[env(safe-area-inset-bottom)] lg:hidden">{main.map(link => <Link key={link.href} href={link.href} aria-current={pathname === link.href ? "page" : undefined} className={`flex min-h-16 flex-1 flex-col items-center justify-center gap-1 text-sm font-semibold ${pathname === link.href ? "text-indigo" : "text-ink-soft"}`}><link.icon size={22} aria-hidden="true" />{link.label}</Link>)}{more.length > 0 && <button type="button" onClick={() => setMenuOpen(true)} className="flex min-h-16 flex-1 flex-col items-center justify-center gap-1 text-sm text-ink-soft"><Menu size={22} aria-hidden="true" />เพิ่มเติม</button>}</nav>
     </div>
     <dialog ref={menuDialog} onClose={() => setMenuOpen(false)} onCancel={() => setMenuOpen(false)} className="fixed inset-x-0 bottom-0 top-auto m-0 max-h-[85dvh] w-full max-w-none overflow-y-auto rounded-t-3xl border-0 bg-surface p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] text-ink backdrop:bg-ink/35" aria-label="เมนูทั้งหมด"><div className="mb-5 flex items-center justify-between"><h2 className="text-xl font-semibold">เมนูทั้งหมด</h2><button type="button" onClick={() => setMenuOpen(false)} aria-label="ปิดเมนู" className="flex h-11 w-11 items-center justify-center rounded-xl border border-border"><X size={20} /></button></div><nav className="space-y-1">{navItems()}</nav><div className="mt-5"><InstallPwa /></div><button type="button" onClick={signOut} disabled={busy} className="mt-4 flex min-h-12 w-full items-center gap-3 rounded-xl bg-clay-tint px-4 text-sm font-semibold text-clay"><LogOut size={18} aria-hidden="true" />ออกจากระบบ</button></dialog>
   </div>;
