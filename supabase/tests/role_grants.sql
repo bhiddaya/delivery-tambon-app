@@ -589,12 +589,17 @@ begin
  if res->>'ok' is distinct from 'true' then raise exception 'signup gates gone: food_flow set_tambon %',res; end if;
  checks:=checks+1;
 
- -- tambon only for plain customers: a person with a driver grant keeps the profile tambon, a plain customer's moves
+ -- tambon only for plain customers: a person with a driver grant keeps the profile tambon (and is told so), a plain customer's moves
  update public.role_grants set status='approved' where profile_id=dv and kind='driver';
  res:=public.line_signup_customer(lidv,'QA ไรเดอร์','0812345678',tb);
- if res->>'ok' is distinct from 'true' or (select tambon_id from public.profiles where id=dv) is distinct from ta then raise exception 'tambon only for plain customers: rider signup moved tambon %',res; end if;
+ if res->>'ok' is distinct from 'true' or res->>'tambon_id' is distinct from ta::text or (select tambon_id from public.profiles where id=dv) is distinct from ta then raise exception 'tambon only for plain customers: rider signup %',res; end if;
  res:=public.food_flow('set_tambon',lidv,'qa-signup-b-'||tb);
- if res->>'ok' is distinct from 'true' or (select tambon_id from public.profiles where id=dv) is distinct from ta then raise exception 'tambon only for plain customers: rider set_tambon moved tambon %',res; end if;
+ if res->>'error' is distinct from 'role_fixed_tambon' or (select tambon_id from public.profiles where id=dv) is distinct from ta then raise exception 'tambon only for plain customers: rider set_tambon %',res; end if;
+ res:=public.food_flow('set_tambon',lidv,'qa-signup-a-'||ta);
+ if res->>'ok' is distinct from 'true' then raise exception 'tambon only for plain customers: rider set own tambon %',res; end if;
+ perform set_config('request.jwt.claims',jsonb_build_object('sub',oa,'role','authenticated')::text,true);
+ res:=public.register_line_customer('QA เจ้าของร้าน','0812345678',tb);
+ if res->>'ok' is distinct from 'true' or res->>'tambon_id' is not null or (select tambon_id from public.profiles where id=oa) is not null then raise exception 'tambon only for plain customers: merchant register %',res; end if;
  res:=public.food_flow('set_tambon',li1,'qa-signup-b-'||tb);
  if res->>'ok' is distinct from 'true' or (select tambon_id from public.profiles where id=cu) is distinct from tb then raise exception 'tambon only for plain customers: customer set_tambon %',res; end if;
  checks:=checks+1;

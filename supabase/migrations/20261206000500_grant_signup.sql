@@ -3,7 +3,7 @@
 -- the role gates removed; signatures, volatility, SECURITY DEFINER-ness and grants are unchanged (create or replace
 -- keeps ACLs). The 4 legacy profile triggers are unchanged on purpose (the LINE bot still writes those columns).
 
--- food_flow: the tambon choice is saved only for a plain customer (no merchant/driver/owner grant, same as the old role gate); profile inserts use the column default; shop owner needs an approved merchant grant.
+-- food_flow: the tambon choice is saved only for a plain customer (no merchant/driver/owner grant, same as the old role gate); anyone else gets role_fixed_tambon unless it is already their tambon; profile inserts use the column default; shop owner needs an approved merchant grant.
 CREATE OR REPLACE FUNCTION public.food_flow(p_action text, p_user text, p_arg text DEFAULT NULL::text)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -45,6 +45,8 @@ begin
       values ('ลูกค้า LINE', p_user, v_new.id) returning id into v_profile;
     elsif public.legacy_role(v_profile) = 'customer' then
       update public.profiles set tambon_id = v_new.id where id = v_profile;
+    elsif v_tambon is distinct from v_new.id then
+      return jsonb_build_object('ok', false, 'error', 'role_fixed_tambon', 'tambons', v_active);
     end if;
     return public.food_flow('shops', p_user) || jsonb_build_object('tambon_set', v_new.name);
   end if;
@@ -507,7 +509,7 @@ CREATE OR REPLACE FUNCTION public.register_line_customer(p_name text, p_phone te
  SECURITY DEFINER
  SET search_path TO 'public', 'pg_temp'
 AS $function$
-declare u uuid:=auth.uid(); line_id text; p public.profiles%rowtype; phone_no text;
+declare u uuid:=auth.uid(); line_id text; p public.profiles%rowtype; phone_no text; saved uuid;
 begin
   if u is null then return jsonb_build_object('ok',false,'error','login_required'); end if;
   select raw_app_meta_data->>'line_user_id' into line_id from auth.users where id=u;
@@ -529,8 +531,8 @@ begin
   if p.id is not null then
     update public.profiles set full_name=btrim(p_name), phone=phone_no, line_user_id=line_id,
       tambon_id=case when public.legacy_role(u)='customer' then p_tambon_id else p.tambon_id end
-      where id=u;
-    return jsonb_build_object('ok',true,'tambon_id',p_tambon_id);
+      where id=u returning tambon_id into saved;
+    return jsonb_build_object('ok',true,'tambon_id',saved);
   end if;
   insert into public.profiles(id,full_name,phone,tambon_id,line_user_id)
     values(u,btrim(p_name),phone_no,p_tambon_id,line_id);
@@ -544,7 +546,7 @@ CREATE OR REPLACE FUNCTION public.line_signup_customer(p_line_user_id text, p_na
  SECURITY DEFINER
  SET search_path TO 'public', 'pg_temp'
 AS $function$
-declare p public.profiles%rowtype; phone_no text;
+declare p public.profiles%rowtype; phone_no text; saved uuid;
 begin
   if coalesce(p_line_user_id,'') !~ '^U[0-9a-f]{32}$' then return jsonb_build_object('ok',false,'error','line_login_required'); end if;
   if length(btrim(coalesce(p_name,''))) not between 2 and 100 then return jsonb_build_object('ok',false,'error','bad_name'); end if;
@@ -557,8 +559,8 @@ begin
   if p.id is not null and p.suspended_at is not null then return jsonb_build_object('ok',false,'error','account_suspended'); end if;
   if p.id is not null then
     update public.profiles set full_name=btrim(p_name), phone=phone_no,
-      tambon_id=case when public.legacy_role(p.id)='customer' then p_tambon_id else p.tambon_id end where id=p.id;
-    return jsonb_build_object('ok',true,'updated',true,'tambon_id',p_tambon_id);
+      tambon_id=case when public.legacy_role(p.id)='customer' then p_tambon_id else p.tambon_id end where id=p.id returning tambon_id into saved;
+    return jsonb_build_object('ok',true,'updated',true,'tambon_id',saved);
   end if;
   insert into public.profiles(id,full_name,phone,tambon_id,line_user_id)
     values(gen_random_uuid(),btrim(p_name),phone_no,p_tambon_id,p_line_user_id);
