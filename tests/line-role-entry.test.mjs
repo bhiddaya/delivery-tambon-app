@@ -23,7 +23,7 @@ await esbuild.build({stdin:{contents:"export {default as Entry} from './src/comp
   client:'export const createClient=()=>globalThis.fixtureClient;',
   server:'export const isSupabaseConfigured=()=>true; export const createClient=async()=>globalThis.fixtureServer;',
   nav:'export const redirect=p=>{throw new Error("REDIRECT:"+p)};',
-  headers:'export const cookies=async()=>({get:()=>null});',
+  headers:'export const cookies=async()=>({get:()=>globalThis.fixtureCookie?{value:globalThis.fixtureCookie}:undefined});',
   link:'import React from "react";export default function Link({children,...p}){return React.createElement("a",p,children)}',
  })[a.path]}));
 }}]});
@@ -66,15 +66,20 @@ console.log('PASS initial consent, unknown and suspended accounts have explicit 
 assert.equal(lineEntryRole('superadmin'),'admin');assert.equal(lineEntryRole('agent'),'admin');assert.equal(lineEntryRole('https://evil.invalid'),'auto');
 
 let valid=true,rpcError=null;
-function server(role,scopes=0){
+// scopes = tambon_id of each admin_scopes row (null = central team, not tied to a tambon)
+function server(role,scopes=[],others={}){
  const profile={id:'qa-account',role};
  global.fixtureServer={auth:{getUser:async()=>({data:{user:{id:profile.id,email:null}}})},
-  from:table=>({select:()=>table==='profiles'?{eq:()=>({maybeSingle:async()=>({data:profile})})}:{eq:async()=>({count:scopes})}}),
+  from:table=>({select:()=>table==='profiles'?{eq:(c,v)=>({maybeSingle:async()=>({data:v===profile.id?profile:(others[v]??null)})})}:{eq:()=>({is:async(c,v)=>{assert.equal(c,'tambon_id');assert.equal(v,null);return{count:scopes.filter(t=>t===null).length}}})}}),
   rpc:async name=>{assert.equal(name,'backoffice_session_valid');return{data:valid,error:rpcError}}};
 }
-server('admin');assert.equal((await requireRole('admin')).profile.role,'admin');
-server('merchant',1);assert.equal((await requireRole('admin')).profile.role,'merchant');
-server('customer');await assert.rejects(requireRole('admin'),/REDIRECT:\/customer/);
-for(const value of [false,null]){valid=value;server('admin');await assert.rejects(requireRole('admin'),/REDIRECT:\/login/);}
-valid=true;rpcError={message:'unavailable'};server('admin');await assert.rejects(requireRole('admin'),/REDIRECT:\/login/);
+server('customer',[null]);assert.equal((await requireRole('admin')).profile.role,'customer');
+server('customer',['t1',null]);assert.equal((await requireRole('admin')).profile.role,'customer','central scope wins over a tambon scope');
+server('customer',['t1']);await assert.rejects(requireRole('admin'),/REDIRECT:\/no-access\?need=admin/);
+server('admin',[]);await assert.rejects(requireRole('admin'),/REDIRECT:\/no-access\?need=admin/);
+server('superadmin',[]);assert.equal((await requireRole('admin')).profile.role,'superadmin');
+server('merchant',[]);await assert.rejects(requireRole('driver'),/REDIRECT:\/no-access\?need=driver/);
+for(const value of [false,null]){valid=value;server('customer',[null]);await assert.rejects(requireRole('admin'),/REDIRECT:\/no-access\?need=login/);}
+valid=true;rpcError={message:'unavailable'};server('customer',[null]);await assert.rejects(requireRole('admin'),/REDIRECT:\/no-access\?need=login/);
+rpcError=null;global.fixtureCookie='shop-owner';server('superadmin',[],{'shop-owner':{id:'shop-owner',role:'merchant'}});{const r=await requireRole('merchant');assert.equal(r.viewAs,true);assert.equal(r.profile.id,'shop-owner');}global.fixtureCookie=undefined;
 console.log('PASS server guards preserve stored role/scopes and reject revoked, unknown or failed session checks');
