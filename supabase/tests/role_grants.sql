@@ -306,6 +306,84 @@ begin
  if public.line_my_status('Uqa-rejected-'||rj)->>'text' like '%สถานะรับงาน%' then raise exception 'rejected is not a role: rider section shown'; end if;
  checks:=checks+1;
 
+ -- staff, messaging, stats and link functions (Task 4)
+ declare
+  st uuid:=gen_random_uuid(); ag uuid:=gen_random_uuid(); rs uuid:=gen_random_uuid(); rq uuid:=gen_random_uuid();
+  s1 jsonb; s2 jsonb; hc jsonb; td record; n1 integer; sid uuid:=gen_random_uuid();
+ begin
+  insert into auth.users(id,email,raw_app_meta_data,raw_user_meta_data)
+  select x,'role-grants-'||x||'@qa.invalid','{}','{}' from unnest(array[st,ag,rs,rq]) x;
+  insert into public.profiles(id,full_name,role,approved,is_test,tambon_id,line_user_id) values
+   (st,'QA staff line','customer',true,true,ta,'Uqa-staff-'||st),
+   (ag,'QA tambon agent','customer',true,true,ta,'Uqa-agent-'||ag),
+   (rs,'QA stats rider','customer',true,false,ta,null),
+   (rq,'QA stats pending rider','customer',true,false,ta,null);
+  insert into public.role_grants(profile_id,kind,status) values (st,'staff','approved');
+  insert into public.admin_scopes(profile_id,tambon_id) values (ag,ta); -- tambon agent row only: no staff level
+
+  -- stats from grants: real (non-test) riders counted from role_grants; a pending rider is not an approved rider; customers = every profile
+  s1:=public.admin_stats_snapshot();
+  insert into public.role_grants(profile_id,kind,status) values (rs,'driver','approved'),(rq,'driver','pending'); insert into public.drivers(profile_id,is_online) values (rs,true);
+  s2:=public.admin_stats_snapshot();
+  select count(*) into n1 from public.role_grants g join public.profiles p on p.id=g.profile_id where g.kind='driver' and g.status='approved' and not p.is_test;
+  if (s2->'profiles_by_role'->>'driver')::int is distinct from n1 or n1 <> coalesce((s1->'profiles_by_role'->>'driver')::int,0)+1 then raise exception 'stats from grants: rider count % vs %',s2->'profiles_by_role',n1; end if;
+  if (s2->>'drivers_pending_approval')::int is distinct from (s1->>'drivers_pending_approval')::int+1 then raise exception 'stats from grants: pending riders'; end if;
+  if (s2->'profiles_by_role'->>'customer')::int is distinct from (select count(*) from public.profiles where not is_test) then raise exception 'stats from grants: customers'; end if;
+  checks:=checks+1;
+
+  -- staff level: a team member is admin; a person with only a tambon-agent row has no level and no staff context
+  if public.line_staff_level('Uqa-staff-'||st)->>'level' is distinct from 'admin' then raise exception 'staff level: team member'; end if;
+  if public.line_staff_level('Uqa-agent-'||ag)->>'level' is not null then raise exception 'staff level: tambon agent row gives a level'; end if;
+  if coalesce((public.line_staff_context('Uqa-agent-'||ag)->>'is_staff')::boolean,true) then raise exception 'staff level: tambon agent context'; end if;
+  checks:=checks+1;
+
+  -- links: new host and new paths
+  if public.line_pwa_links('x')->>'home' is distinct from 'https://www.borvornthai.com/delivery' then raise exception 'links: pwa home'; end if;
+  s1:=public.line_staff_context('Uqa-staff-'||st);
+  if s1::text like '%vercel.app%' or s1::text like '%/apply-tambon%' then raise exception 'links: old host or path in staff context'; end if;
+  if s1->'links'->>'ขอเปิดตำบลใหม่' is distinct from 'https://www.borvornthai.com/apply' or s1->'links'->>'สมัครร้านค้า/ไรเดอร์' is distinct from 'https://www.borvornthai.com/login' then raise exception 'links: staff context paths'; end if;
+  checks:=checks+1;
+
+  -- messaging: the team is hq everywhere; a tambon-agent row is only a customer; dhamma follows the team
+  res:=public.message_flow('Uqa-staff-'||st,'ส่งข้อความ');
+  if res->'reply'->'buttons'->0->>'label' is distinct from 'ส่งถึงตัวแทนตำบล' then raise exception 'messaging: team is not hq %',res; end if;
+  res:=public.message_flow('Uqa-agent-'||ag,'ส่งข้อความ');
+  if res->'reply'->'buttons'->0->>'label' is distinct from 'ตัวแทนตำบลของฉัน' then raise exception 'messaging: tambon agent row is an agent %',res; end if;
+  res:=public.directive_flow('Uqa-staff-'||st,'dir|ack|NOPE|'||ta);
+  if res->'reply'->>'text' is distinct from 'ไม่พบคำขอนี้' then raise exception 'messaging: team cannot answer for a tambon %',res; end if;
+  res:=public.directive_flow('Uqa-agent-'||ag,'dir|ack|NOPE|'||ta);
+  if res->'reply'->>'text' is distinct from 'ปุ่มนี้สำหรับตัวแทนของตำบลนั้นเท่านั้น' then raise exception 'messaging: tambon agent row answers for a tambon %',res; end if;
+  if coalesce((select value->>'mode' from dhamma.settings where key='access'),'test') <> 'open' then
+   if not coalesce((public.dhamma_begin('Uqa-staff-'||st,'counsel','')->>'allowed')::boolean,false) then raise exception 'messaging: dhamma closed to team'; end if;
+   if coalesce((public.dhamma_begin('Uqa-agent-'||ag,'counsel','')->>'allowed')::boolean,true) then raise exception 'messaging: dhamma open to tambon agent row'; end if;
+  end if;
+  checks:=checks+1;
+
+  -- team covers every tambon: staff scope, headcount, dashboard and daily stats count grants
+  res:=public.line_staff_scope('Uqa-staff-'||st);
+  if not coalesce((res->>'global')::boolean,false) then raise exception 'team covers tambons: team scope %',res; end if;
+  if coalesce((public.line_staff_scope('Uqa-agent-'||ag)->>'staff')::boolean,true) then raise exception 'team covers tambons: agent row scope'; end if;
+  hc:=public.line_staff_headcount('Uqa-staff-'||st);
+  if not coalesce((hc->>'allowed')::boolean,false) or (hc->>'tambon_agent')::int <> 0 or (hc->>'admin')::int < 1 then raise exception 'team covers tambons: headcount %',hc; end if;
+  update public.tambons set is_active=true where id=ta;
+  insert into auth.sessions(id,user_id) values (sid,team); -- agent_dashboard needs a password session (backoffice_session_valid)
+  insert into auth.mfa_amr_claims(session_id,created_at,updated_at,authentication_method,id) values (sid,now(),now(),'password',gen_random_uuid());
+  perform set_config('request.jwt.claims',jsonb_build_object('sub',team,'role','authenticated','session_id',sid)::text,true);
+  res:=public.agent_dashboard(ta);
+  if (res->'counts'->>'pending_members')::int is distinct from 1 or (res->'counts'->>'online_drivers')::int is distinct from 1 then raise exception 'team covers tambons: dashboard %',res->'counts'; end if;
+  perform set_config('request.jwt.claims',jsonb_build_object('sub',ow,'role','authenticated')::text,true);
+  res:=public.admin_send_drill_order('ride',null,ta);
+  if res->>'order_id' is null then raise exception 'team covers tambons: drill order'; end if;
+  perform set_config('request.jwt.claims','{}',true);
+  select * into td from public.tambon_daily_stats() where tambon_id=ta;
+  if td.drivers_total is distinct from 1 or td.drivers_online is distinct from 1 or td.waiting_approval is distinct from 1 then raise exception 'team covers tambons: daily stats %',to_jsonb(td); end if;
+  perform public.delivery_overview_core();
+  perform public.staff_tambon_detail(ta);
+  perform public.line_tambon_open_items(ta);
+  perform public.line_shop_query('Uqa-staff-'||st,'QA');
+  checks:=checks+1;
+ end;
+
  raise notice 'role_grants: % checks passed',checks;
  perform set_config('role_grants.checks',checks::text,true);
 end;
