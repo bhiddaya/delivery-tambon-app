@@ -35,15 +35,16 @@ let loginCalls,scopeCount,scopeError;
 function setup(role='customer'){
  navigations.length=0;loginCalls=0;scopeCount=0;scopeError=null;
  global.fixtureLine={ready:true,profile:{id:'qa-account',role,approved:true,suspended_at:null},error:'',liff:{status:'ready',isLoggedIn:true,getIdToken:()=> 'verified-token-fixture',login:()=>loginCalls++,relogin(){}}};
- global.fixtureClient={from:()=>({select:()=>({eq:async()=>({count:scopeCount,error:scopeError})})})};
+ // scopeCount = central admin_scopes rows (tambon_id is null); tambon-only rows no longer open team pages
+ global.fixtureClient={from:()=>({select:()=>({eq:()=>({is:async(c,v)=>{assert.equal(c,'tambon_id');assert.equal(v,null);return{count:scopeCount,error:scopeError}}})})})};
 }
-for(const [role,target] of [['superadmin','/admin/workspace'],['admin','/admin/workspace'],['merchant','/merchant/orders'],['driver','/driver'],['customer','/customer']]){
+for(const [role,target] of [['superadmin','/admin'],['admin','/admin'],['merchant','/merchant/orders'],['driver','/driver'],['customer','/customer']]){
  setup(role);await mount('auto');assert.deepEqual(navigations,[target]);assert.equal(host.querySelectorAll('input[type="password"]').length,0);await unmount();
 }
 // the owner has no shop or rider page of their own: those buttons open a test account's read-only page, never the agent page for all three
 setup('superadmin');await mount('merchant');assert.deepEqual(navigations,['/view-as?demo=merchant']);await unmount();
 setup('superadmin');await mount('driver');assert.deepEqual(navigations,['/view-as?demo=driver']);await unmount();
-setup('superadmin');await mount('admin');assert.deepEqual(navigations,['/admin/workspace']);await unmount();
+setup('superadmin');await mount('admin');assert.deepEqual(navigations,['/admin']);await unmount();
 // a button for a role the account does not hold explains why (and how to apply) instead of silently opening another page
 for(const [role,requested,text] of [['customer','merchant','ยังไม่ได้เป็นร้านค้า'],['customer','driver','ยังไม่ได้เป็นไรเดอร์'],['customer','admin','ยังไม่ได้เป็นทีมงาน'],['driver','merchant','ยังไม่ได้เป็นร้านค้า'],['merchant','driver','ยังไม่ได้เป็นไรเดอร์'],['admin','merchant','ยังไม่ได้เป็นร้านค้า']]){
  setup(role);await mount(requested);assert.equal(navigations.length,0,role+' pressing '+requested);assert(host.textContent.includes(text));await unmount();
@@ -52,7 +53,7 @@ setup('customer');await mount('merchant');assert(host.querySelector('a[href*="oa
 setup('customer');await mount('customer');assert.deepEqual(navigations,['/customer']);await unmount();
 setup('driver');await mount('driver');assert.deepEqual(navigations,['/driver']);await unmount();
 console.log('PASS five stored roles enter their own home without a password form');
-setup('merchant');scopeCount=1;await mount('admin');assert.deepEqual(navigations,['/admin/workspace']);await unmount();
+setup('merchant');scopeCount=1;await mount('admin');assert.deepEqual(navigations,['/admin']);await unmount();
 setup('merchant');scopeError={message:'offline'};await mount('admin');assert.equal(navigations.length,0);assert(host.querySelector('[role="alert"]'));await unmount();
 console.log('PASS requested menu never grants role; appointed merchant may enter admin and lookup failure fails closed');
 setup('superadmin');fixtureLine.ready=false;fixtureLine.error='LINE verification rejected';await mount('admin');assert.equal(navigations.length,0);assert(host.querySelector('[role="alert"]'));await unmount();

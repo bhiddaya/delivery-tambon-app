@@ -33,7 +33,7 @@ export default function LineRoleEntry({ requested }: { requested: LineEntryRole 
       let hasAdminScope = false;
       if (requested === "admin" && profile.role !== "admin" && profile.role !== "superadmin") {
         const { count, error } = await createClient().from("admin_scopes")
-          .select("id", { count: "exact", head: true }).eq("profile_id", profile.id);
+          .select("id", { count: "exact", head: true }).eq("profile_id", profile.id).is("tambon_id", null); // ทีมงานส่วนกลางเท่านั้น ให้ตรงด่าน requireRole
         if (error) throw new Error("ตรวจสิทธิ์ไม่สำเร็จ กรุณาลองอีกครั้ง");
         hasAdminScope = (count ?? 0) > 0;
       }

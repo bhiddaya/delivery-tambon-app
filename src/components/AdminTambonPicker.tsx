@@ -14,7 +14,6 @@ const MAX_RESULTS = 50;
 
 /**
  * ตำบลที่ทีมงานเห็น: ทุกตำบลที่ RLS ให้เห็น (ทีมงานดูแลทุกตำบล เจ้าของตอบ 4 ธ.ค. 2569)
- * (ตาราง tambons อ่านได้ทุกคน จึงต้องกรองเองไม่ให้ตัวแทนเห็นรายชื่อตำบลอื่นทั้งประเทศ)
  */
 export function useManagedTambons() {
   const [tambons, setTambons] = useState<Tambon[] | null>(null);
