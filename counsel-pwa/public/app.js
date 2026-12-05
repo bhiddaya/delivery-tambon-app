@@ -1091,17 +1091,15 @@ async function mp3FromPcm(chunks) {
   if (end.length) out.push(end);
   return new Blob(out, { type: "audio/mpeg" });
 }
-// ไฟล์ข้อความ (.txt) อ่านได้บนมือถือทุกเครื่อง: ขึ้นต้นด้วยคำถาม ตามด้วยคำตอบ ส่วนอื่นต่อท้ายใต้อ้างอิง
-// (เจ้าของสั่ง 5 ธ.ค. 2569: หัวเรื่อง ไฟล์เสียง เวลา เดิมอยู่บนสุด อ่านคำถามไม่เจอทันที)
-function replyNote(r, audioName) {
+// ไฟล์ข้อความ (.txt) อ่านได้บนมือถือทุกเครื่อง: คำถาม คำตอบ อ้างอิง เท่านั้น
+// (เจ้าของส่งตัวอย่าง 5 ธ.ค. 2569 "ทำตามตัวอย่างนี้": ไม่มีหัวเรื่อง ชื่อไฟล์เสียง และเวลา ชื่อไฟล์มีวันเวลาอยู่แล้ว)
+function replyNote(r) {
   const refs = r.sources.length ? r.sources.map((s) => `- ${s}`) : [`- ${t("noteNoRefs")}`];
   return [
     `${t("noteQ")}: ${r.question || t("noteNoQ")}`,
     "",
     `${t("noteA")}:`, r.answer.trim(), "",
-    `${t("noteRefs")}:`, ...refs,
-    ...(audioName ? [`${t("noteAudio")}: ${audioName}`] : []),
-    `${t("noteTime")}: ${new Date().toLocaleString()}`, "",
+    `${t("noteRefs")}:`, ...refs, "",
   ].join("\n");
 }
 function downloadFile(file) {
@@ -1131,7 +1129,7 @@ async function saveLatestReply() {
       audio = new File([wavFromPcm(r.pcm)], audioName, { type: "audio/wav" });
     }
   }
-  downloadFile(new File([replyNote(r, audioName)], `${base}.txt`, { type: "text/plain" }));
+  downloadFile(new File([replyNote(r)], `${base}.txt`, { type: "text/plain" }));
   try {
     if (audio && navigator.canShare?.({ files: [audio] })) await navigator.share({ files: [audio], title });
     else if (audio) downloadFile(audio);
