@@ -55,7 +55,7 @@ export default function ShopOrdering({ mode = "web" }: { mode?: "web" | "liff" }
   const [review, setReview] = useState("");
   const [copied, setCopied] = useState("");
   // หมุดจากหน้า "สั่ง" (ตำแหน่งในเครื่อง) เป็นจุดส่งตั้งต้น ลูกค้าย้ายได้
-  const [pin, setPin] = useState<Pin | null>(() => readStored(storeKey)?.pin ?? readSpot());
+  const [pin, setPin] = useState<Pin | null>(() => readSpot() ?? readStored(storeKey)?.pin ?? null);
   const [estimate, setEstimate] = useState<{ key: string; value: DeliveryEstimate | null } | null>(null);
   const [gps, setGps] = useState<"idle" | "loading" | "denied" | "failed">("idle");
   const [sending, setSending] = useState(false);

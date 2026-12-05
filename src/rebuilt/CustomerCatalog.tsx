@@ -27,7 +27,7 @@ export default function CustomerCatalog() {
     const spot = readSpot();
     const [orders, tambons] = await Promise.all([
       db.from("orders").select("*").eq("customer_id", profile.id).in("status", ["pending", "accepted", "in_progress"]).order("created_at", { ascending: false }),
-      db.from("tambons").select("id,name,slug,is_active,announcement").order("name"),
+      db.from("tambons").select("id,name,slug,is_active,intake_blocked,announcement").order("name"),
     ]);
     if (orders.error || tambons.error) throw new Error("catalog unavailable");
     const areas = [...(tambons.data ?? [])].sort((a, b) => Number(b.is_active) - Number(a.is_active));
@@ -37,7 +37,10 @@ export default function CustomerCatalog() {
     if (spot) {
       const found = await db.from("merchants").select("*").eq("is_open", true).eq("is_test", profile.is_test).not("lat", "is", null);
       if (found.error) throw new Error("catalog unavailable");
+      // ร้านในตำบลที่ยังไม่เปิดหรือพักรับออเดอร์ สั่งไม่ได้ จึงไม่ขึ้นในรายการใกล้คุณ
+      const open = new Set(areas.filter(a => a.is_active && !a.intake_blocked).map(a => a.id));
       const near = (found.data ?? [])
+        .filter(shop => open.has(shop.tambon_id))
         .flatMap(shop => shop.lat === null || shop.lng === null ? [] : [{ shop, km: distanceKm(spot, { lat: shop.lat, lng: shop.lng }) }])
         .filter(x => x.km <= FAR_KM)
         .sort((a, b) => a.km - b.km);

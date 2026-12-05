@@ -292,7 +292,7 @@ async function value(element, text) {
   const picker = () => [...host.querySelectorAll('label')].find(l => l.textContent.includes('เลือกตำบลที่จะสั่ง'))?.querySelector('select');
   const second = { ...area, id: 'second', slug: 'second-area', name: 'ตำบลที่สอง' };
   const nearShops = [{ ...shop, lat: 13.01, lng: 100 }, { ...shop, id: 'shop2', tambon_id: 'second', name: 'ร้านตำบลที่สอง', lat: 13.002, lng: 100 }, { ...shop, id: 'shop3', name: 'ร้านไกล', lat: 14, lng: 100 }, { ...shop, id: 'shop4', name: 'ร้านไม่มีหมุด', lat: null, lng: null }];
-  const spotJson = JSON.stringify({ lat: 13, lng: 100, accuracy: 20 });
+  const spotJson = JSON.stringify({ lat: 13, lng: 100, accuracy: 20, at: Date.now() });
   localStorage.clear();
   { const km = ui.spot.distanceKm({ lat: 13, lng: 100 }, { lat: 14, lng: 100 }); assert(km > 110.7 && km < 111.7, `1 degree of latitude is about 111 km, got ${km}`); }
   localStorage.setItem('bowon.spot', '{bad'); assert.equal(ui.spot.readSpot(), null);
@@ -340,4 +340,35 @@ async function value(element, text) {
     assert(timers.every((t, i) => t.ms !== 120000 || cleared.includes(i + 1)), 'going offline stops every ping');
     await unmount(); global.setInterval = realSet; global.clearInterval = realClear; }
   console.log('PASS rider location goes out on going online and every two minutes while the screen is on');
+  // ---- final review fixes: each check names the finding it pins ----
+  { const misses = [], check = (ok, msg) => { if (!ok) misses.push(msg); };
+    const fresh = JSON.stringify({ lat: 13, lng: 100, accuracy: 20, at: Date.now() });
+    // 1. view-as must not write the owner's location into the rider's record
+    { const realSet = global.setInterval, timers = []; global.setInterval = (fn, ms) => { timers.push(ms); return 99; };
+      setup(); global.__deliveryTest.profile = { ...profile, role: 'driver' }; global.__deliveryTest.viewAs = true; await mount(ui.DriverWorkspace); await settle();
+      check(!timers.includes(120000), 'view-as never sends the owner location into the rider record');
+      await unmount(); global.__deliveryTest.viewAs = false; global.setInterval = realSet; }
+    // 2. signing out forgets the device location, so the next person on this phone does not get it
+    localStorage.clear(); localStorage.setItem('bowon.spot', fresh); setup(); await mount(ui.AccountPage); await click(button('ออกจากระบบ')); await settle();
+    check(localStorage.getItem('bowon.spot') === null, 'signing out forgets the device location'); await unmount();
+    // 3a. a location saved hours ago is not used
+    localStorage.setItem('bowon.spot', JSON.stringify({ lat: 13, lng: 100, accuracy: 20, at: Date.now() - 4 * 3600e3 })); check(ui.spot.readSpot() === null, 'a location older than three hours is not used');
+    localStorage.setItem('bowon.spot', JSON.stringify({ lat: 13, lng: 100, accuracy: 20 })); check(ui.spot.readSpot() === null, 'a location with no time is not used');
+    localStorage.setItem('bowon.spot', JSON.stringify({ lat: 13, lng: 100, accuracy: 20, at: Date.now() - 60e3 })); check(ui.spot.readSpot()?.lat === 13, 'a fresh location is used');
+    // 3b. the newest device location beats a pin kept earlier for this shop
+    localStorage.clear(); sessionStorage.clear(); localStorage.setItem('bowon.spot', fresh);
+    sessionStorage.setItem('shop-cart:shop', JSON.stringify({ basket: {}, address: '', note: '', pin: { lat: 14, lng: 100, accuracy: 20 } }));
+    setup({ tambons: [area, second], merchants: nearShops }); global.__deliveryTest.shopId = 'shop'; await mount(ui.ShopOrdering); await settle();
+    check(state.calls.filter(c => c.rpc === 'estimate_delivery_fee').at(-1)?.args.p_lat === 13, 'the newest location is the drop-off, not an older pin for this shop');
+    sessionStorage.clear(); await unmount();
+    // 4. nearby list skips shops in tambons that are not open yet or have paused orders
+    { const closed = { ...area, id: 'closed', slug: 'closed-area', name: 'ตำบลยังไม่เปิด', is_active: false }, paused = { ...area, id: 'paused', slug: 'paused-area', name: 'ตำบลพักรับ', intake_blocked: true };
+      localStorage.clear(); localStorage.setItem('bowon.spot', fresh);
+      setup({ tambons: [area, closed, paused], merchants: [{ ...shop, lat: 13.01, lng: 100 }, { ...shop, id: 'shopC', tambon_id: 'closed', name: 'ร้านตำบลยังไม่เปิด', lat: 13.001, lng: 100 }, { ...shop, id: 'shopP', tambon_id: 'paused', name: 'ร้านตำบลพักรับ', lat: 13.002, lng: 100 }] });
+      await mount(ui.CustomerCatalog); await settle();
+      const t = host.textContent; check(t.includes('ร้านจำลอง') && !t.includes('ร้านตำบลยังไม่เปิด') && !t.includes('ร้านตำบลพักรับ'), 'nearby list skips shops in tambons that cannot take orders');
+      check(state.calls.some(c => c.table === 'tambons' && String(c.fields).includes('intake_blocked')), 'the paused flag is read from the tambon');
+      localStorage.clear(); await unmount(); }
+    assert.deepEqual(misses, [], 'final review findings'); }
+  console.log('PASS final review fixes: view-as read only, sign-out forgets location, stale pins dropped, closed tambons hidden');
 })().catch(error => { console.error(error); process.exitCode = 1; });

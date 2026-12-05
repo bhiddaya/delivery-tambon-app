@@ -18,7 +18,7 @@ import { DataState, EmptyPanel, PageIntro, Panel, StatCard, primaryButton, secon
 export const RIDER_PING_MS = 120_000;
 
 export default function DriverWorkspace() {
-  const { profile } = useSession();
+  const { profile, viewAs } = useSession();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [confirmation, setConfirmation] = useState<number | null>(null);
@@ -52,7 +52,8 @@ export default function DriverWorkspace() {
     const result = await createClient().from("drivers").update({ lat: point.coords.latitude, lng: point.coords.longitude, location_updated_at: new Date().toISOString() }).eq("profile_id", profile.id).select("profile_id");
     if (result.error || result.data?.length !== 1) throw new Error("location not saved");
   }, [profile.id]);
-  const live = Boolean(data?.driver?.is_online && data.eligible);
+  // โหมดดูแทนอ่านอย่างเดียว: ห้ามเอาตำแหน่งเครื่องเจ้าของไปเขียนทับของไรเดอร์
+  const live = !viewAs && Boolean(data?.driver?.is_online && data.eligible);
   useEffect(() => {
     if (!live) return;
     const ping = () => { if (document.visibilityState === "visible") sendLocation().catch(() => {}); };

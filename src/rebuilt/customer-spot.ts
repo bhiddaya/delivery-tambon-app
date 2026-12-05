@@ -5,12 +5,15 @@ import type { Pin } from "./order-message";
  * ใช้เรียงร้านใกล้ไปไกลในหน้า "สั่ง" และเป็นหมุดจุดส่งตั้งต้นในหน้าร้าน
  */
 export const SPOT_KEY = "bowon.spot";
+/** ตำแหน่งที่เก่ากว่านี้ไม่ใช้ (ไม่เป็นจุดส่งเงียบๆ) — ลูกค้ากด "ใช้ตำแหน่งตอนนี้" ใหม่ครั้งเดียว */
+export const SPOT_MAX_AGE_MS = 3 * 60 * 60 * 1000;
 
 export function readSpot(): Pin | null {
   if (typeof window === "undefined") return null;
   try {
-    const v = JSON.parse(window.localStorage.getItem(SPOT_KEY) ?? "null") as Partial<Pin> | null;
-    if (!v || typeof v.lat !== "number" || typeof v.lng !== "number" || !Number.isFinite(v.lat) || !Number.isFinite(v.lng)) return null;
+    const v = JSON.parse(window.localStorage.getItem(SPOT_KEY) ?? "null") as (Partial<Pin> & { at?: unknown }) | null;
+    if (!v || typeof v.at !== "number" || !(Date.now() - v.at <= SPOT_MAX_AGE_MS)) return null;
+    if (typeof v.lat !== "number" || typeof v.lng !== "number" || !Number.isFinite(v.lat) || !Number.isFinite(v.lng)) return null;
     if (Math.abs(v.lat) > 90 || Math.abs(v.lng) > 180) return null;
     return { lat: v.lat, lng: v.lng, accuracy: typeof v.accuracy === "number" && Number.isFinite(v.accuracy) ? v.accuracy : null };
   } catch {
@@ -19,7 +22,7 @@ export function readSpot(): Pin | null {
 }
 
 export function saveSpot(pin: Pin): void {
-  try { window.localStorage.setItem(SPOT_KEY, JSON.stringify(pin)); } catch { /* เครื่องปิดที่เก็บข้อมูล: ใช้ได้แค่รอบนี้ */ }
+  try { window.localStorage.setItem(SPOT_KEY, JSON.stringify({ ...pin, at: Date.now() })); } catch { /* เครื่องปิดที่เก็บข้อมูล: ใช้ได้แค่รอบนี้ */ }
 }
 
 export function clearSpot(): void {
