@@ -1,0 +1,19 @@
+// Run: node --experimental-strip-types tests/domain-redirect.test.mjs
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+import config from "../next.config.ts";
+
+const { pathToRegexp } = createRequire(import.meta.url)("next/dist/compiled/path-to-regexp");
+
+const rules = await config.redirects();
+const rule = rules.find(r => r.has?.some(h => h.type === "host" && h.value === "delivery-tambon-app-v3.vercel.app"));
+assert.ok(rule, "old vercel.app address must redirect");
+assert.equal(rule.destination, "https://www.borvornthai.com/:path");
+assert.equal(rule.permanent, false, "temporary until the new address is proven");
+
+// API routes stay on the old address: LINE and n8n call them and may not follow redirects.
+const source = pathToRegexp(rule.source, [], { strict: true, sensitive: false, delimiter: "/" });
+for (const page of ["/", "/delivery", "/t/test", "/liff/order"]) assert.ok(source.test(page), page);
+for (const api of ["/api/line/webhook", "/api/public/tambons"]) assert.ok(!source.test(api), api);
+
+console.log("PASS old address redirects pages to www.borvornthai.com and leaves /api alone");
