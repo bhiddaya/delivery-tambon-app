@@ -382,6 +382,13 @@ begin
   perform public.line_tambon_open_items(ta);
   perform public.line_shop_query('Uqa-staff-'||st,'QA');
   checks:=checks+1;
+  -- answer context ignores tambon agents: run as postgres (INVOKER function; service_role must reach the helpers)
+  if not (has_function_privilege('service_role','public.grant_of(uuid,text)','EXECUTE') and has_function_privilege('service_role','public.grant_ok(uuid,text)','EXECUTE') and has_function_privilege('service_role','public.team_member(uuid)','EXECUTE') and has_function_privilege('service_role','public.legacy_role(uuid)','EXECUTE')) then raise exception 'answer context ignores tambon agents: service_role lacks helper execute'; end if;
+  res:=public.line_answer_context('Uqa-staff-'||st);
+  if res->>'level' is distinct from 'admin' or jsonb_typeof(res->'live_delivery'->'staff'->'people') is distinct from 'array' then raise exception 'answer context ignores tambon agents: team member %',res->'level'; end if;
+  res:=public.line_answer_context('Uqa-agent-'||ag);
+  if res->>'level' is not null or res->'live_delivery'->'staff' <> 'null'::jsonb then raise exception 'answer context ignores tambon agents: agent row got a level %',res->'level'; end if;
+  checks:=checks+1;
  end;
 
  raise notice 'role_grants: % checks passed',checks;

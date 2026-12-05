@@ -4,8 +4,6 @@
 -- and grants are unchanged (create or replace keeps ACLs).
 -- Tambon-agent rows (admin_scopes with a tambon_id) give no staff level or scope any more: the central team covers every tambon.
 -- staff_line_accounts is still read first wherever it is read today (until stage 3).
--- Unchanged on purpose: line_answer_context (SECURITY INVOKER and callable by service_role only; it checks other people,
--- which an invoker cannot do with the internal helpers) - it keeps reading the profiles.role/approved mirror that the grant sync maintains.
 
 -- admin_send_drill_order: test customer is any test profile (every account is a customer; no role/approved gate); search_path was '' (body is fully schema-qualified), now public, pg_temp.
 CREATE OR REPLACE FUNCTION public.admin_send_drill_order(p_kind text DEFAULT 'food'::text, p_merchant_id uuid DEFAULT NULL::uuid, p_tambon_id uuid DEFAULT NULL::uuid)
@@ -411,6 +409,86 @@ begin
   return jsonb_build_object('ok', true, 'handled', true,
     'reply', jsonb_build_object('text', 'บันทึกแล้ว: ' || public._dir_state_th(v_state) || ' (' || v_d.ticket_no || ')'), 'push', v_push);
 end $function$;
+
+-- line_answer_context: stays SECURITY INVOKER with the same ACL (postgres, service_role); service_role keeps EXECUTE on the internal helpers, so it calls them directly. Level via line_staff_level; people/areas: team members cover every tambon (tambon admin_scopes rows no longer count); role shown via legacy_role, approved = approved grant of that role (customer/owner true); riders = driver grant; no customer-role gate; staff_list from staff_line_accounts first, then owner -> superadmin, team -> admin (no tambon_agent); shops need an approved merchant grant.
+CREATE OR REPLACE FUNCTION public.line_answer_context(p_line_user_id text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+declare
+  started timestamptz := clock_timestamp();
+  level_data jsonb;
+  staff_data jsonb := null;
+  public_data jsonb;
+  towns uuid[];
+  suspended boolean;
+begin
+  select coalesce(bool_or(p.suspended_at is not null),false) into suspended
+    from public.profiles p where p.line_user_id=p_line_user_id;
+  level_data := case when suspended then jsonb_build_object('level',null)
+    else public.line_staff_level(p_line_user_id) end;
+  if level_data->>'level' is not null then
+    staff_data := public.line_staff_context(p_line_user_id);
+    select coalesce(array_agg(t.id),'{}'::uuid[]) into towns
+      from public.tambons t where exists (
+        select 1 from jsonb_array_elements(staff_data->'tambons') x where x->>'slug'=t.slug);
+    staff_data := staff_data || jsonb_build_object(
+      'people', (select coalesce(jsonb_agg(jsonb_build_object(
+        'id',p.id,'name',p.full_name,'role',public.legacy_role(p.id)::text,
+        'approved',case when public.legacy_role(p.id) in ('merchant','driver') then public.grant_ok(p.id,public.legacy_role(p.id)::text) else true end,
+        'is_agent',public.team_member(p.id),
+        'with_line',p.line_user_id is not null,'online',coalesce(d.is_online,false),
+        'areas',case when public.team_member(p.id)
+          then (select coalesce(jsonb_agg(t.slug),'[]'::jsonb) from public.tambons t where t.id=any(towns))
+          else (select coalesce(jsonb_agg(t.slug),'[]'::jsonb) from public.tambons t where t.id=p.tambon_id and t.id=any(towns)) end
+      ) order by p.id),'[]'::jsonb)
+      from public.profiles p left join public.drivers d on d.profile_id=p.id
+       where not coalesce(p.is_test,false) and p.suspended_at is null
+         and (public.team_member(p.id) or coalesce(public.grant_of(p.id,'driver'),'') in ('pending','approved','suspended'))
+        and (p.tambon_id=any(towns) or public.team_member(p.id))),
+      'settings',(select coalesce(jsonb_agg(jsonb_build_object('slug',t.slug,'name',t.name,
+        'payout_cutoff',to_char(t.payout_cutoff_time,'HH24:MI'),'deposit_recorded',t.deposit_amount,
+        'customers_total',(select count(*) from public.profiles cp where cp.tambon_id=t.id and not coalesce(cp.is_test,false)),
+        'merchants_total',(select count(*) from public.merchants mp where mp.tambon_id=t.id and not coalesce(mp.is_test,false))) order by t.slug),'[]'::jsonb)
+        from public.tambons t where t.id=any(towns)));
+    if level_data->>'level' in ('superadmin','admin') then
+      staff_data := staff_data || jsonb_build_object('staff_list', (
+        select coalesce(jsonb_agg(jsonb_build_object('name',x.name,'level',x.lvl) order by x.lvl,x.name),'[]'::jsonb) from (
+          select coalesce(nullif(btrim(p.full_name),''),'(ไม่มีชื่อ)') as name,
+            coalesce(sla.level, case
+              when public.grant_of(p.id,'owner')='approved' then 'superadmin'
+              when public.team_member(p.id) then 'admin' end) as lvl
+          from public.profiles p left join public.staff_line_accounts sla on sla.line_user_id=p.line_user_id
+          where not coalesce(p.is_test,false) and p.suspended_at is null) x
+        where x.lvl is not null));
+    end if;
+  end if;
+  with shops as (
+    select m.id,m.name,m.category,m.is_open,m.tambon_id,t.slug,t.is_active
+      from public.merchants m join public.profiles p on p.id=m.profile_id join public.tambons t on t.id=m.tambon_id
+     where not coalesce(m.is_test,false) and not coalesce(p.is_test,false)
+       and public.grant_ok(p.id,'merchant') and p.suspended_at is null
+  ), catalog as (
+    select mi.id,mi.name,mi.price,s.name as merchant,s.slug
+      from public.menu_items mi join shops s on s.id=mi.merchant_id
+     where s.is_active and s.is_open and coalesce(mi.is_available,true) and not coalesce(mi.is_hidden,false)
+  )
+  select jsonb_build_object(
+    'tambons',(select coalesce(jsonb_agg(jsonb_build_object('name',t.name,'slug',t.slug,'district',t.district,'province',t.province,'active',t.is_active,
+      'opened_at',t.opened_at,'delivery_fee_base',t.delivery_fee_base,'delivery_fee_per_km',t.delivery_fee_per_km,
+      'payout_cutoff',to_char(t.payout_cutoff_time,'HH24:MI')) order by t.name),'[]'::jsonb) from public.tambons t),
+    'merchants',(select coalesce(jsonb_agg(jsonb_build_object('id',s.id,'name',s.name,'slug',s.slug,'open',s.is_open,'active',s.is_active) order by s.name),'[]'::jsonb) from shops s),
+    'catalog',(select coalesce(jsonb_agg(jsonb_build_object('id',c.id,'name',c.name,'price',c.price,'merchant',c.merchant,'slug',c.slug)),'[]'::jsonb) from (select * from catalog order by name,id limit 80) c),
+    'catalog_complete',(select count(*)<=80 from catalog)
+  ) into public_data;
+  return level_data || jsonb_build_object('live_delivery',jsonb_build_object(
+    'schema_version',1,'source','delivery_database','generated_at',now(),
+    'query_ms',extract(epoch from clock_timestamp()-started)*1000,
+    'public',public_data,'staff',staff_data));
+end;
+$function$;
 
 -- line_job_apply: applications notify every team member with a LINE account (was: agents of the post's tambon).
 CREATE OR REPLACE FUNCTION public.line_job_apply(p_line_user_id text, p_post_id bigint, p_name text, p_phone text, p_note text DEFAULT ''::text)
