@@ -395,3 +395,227 @@ begin
  perform set_config('role_grants.checks',checks::text,true);
 end;
 $$;
+
+-- Task 5: one signup path, grant requests and decisions, nearby shops for everyone.
+do $$
+declare
+ checks integer:=coalesce(nullif(current_setting('role_grants.checks',true),'')::integer,0);
+ cu uuid:=gen_random_uuid(); cu2 uuid:=gen_random_uuid(); cn uuid:=gen_random_uuid(); m1 uuid:=gen_random_uuid();
+ nop uuid:=gen_random_uuid(); dv uuid:=gen_random_uuid(); tm uuid:=gen_random_uuid(); tm2 uuid:=gen_random_uuid();
+ ow uuid:=gen_random_uuid(); c2 uuid:=gen_random_uuid(); mp uuid:=gen_random_uuid(); mq uuid:=gen_random_uuid();
+ oa uuid:=gen_random_uuid(); os uuid:=gen_random_uuid(); ot uuid:=gen_random_uuid(); ons uuid:=gen_random_uuid(); tcu uuid:=gen_random_uuid();
+ ta uuid:=gen_random_uuid(); sa uuid:=gen_random_uuid(); ss uuid:=gen_random_uuid(); stt uuid:=gen_random_uuid(); sn uuid:=gen_random_uuid();
+ li1 text:='Uqa5-'||gen_random_uuid(); lioa text:='U'||replace(gen_random_uuid()::text,'-',''); lidv text:='U'||replace(gen_random_uuid()::text,'-','');
+ res jsonb; r public.profiles%rowtype; n integer; el jsonb; gid uuid; gid2 uuid; raised boolean; leftover text; g public.role_grants%rowtype;
+ details jsonb;
+ allow text[]:=array[]::text[];
+begin
+ insert into auth.users(id,email,raw_app_meta_data,raw_user_meta_data)
+ select x,'qa5-'||x||'@qa.invalid','{}','{}' from unnest(array[cu,cu2,cn,m1,dv,tm,tm2,ow,c2,mp,mq,os,ot,ons,tcu]) x;
+ insert into auth.users(id,email,raw_app_meta_data,raw_user_meta_data) values (oa,'qa5-'||oa||'@qa.invalid',jsonb_build_object('line_user_id',lioa),'{}');
+ insert into public.tambons(id,name,slug,is_active) values(ta,'QA signup A','qa-signup-a-'||ta,true);
+
+ -- profile from line: name falls back to the LINE display name; line_user_id only from app_metadata
+ perform set_config('request.jwt.claims',jsonb_build_object('sub',cu,'role','authenticated',
+   'app_metadata',jsonb_build_object('line_user_id',li1),'user_metadata',jsonb_build_object('line_display_name','ทดสอบ LINE'))::text,true);
+ res:=public.start_customer_profile();
+ if res->>'ok' is distinct from 'true' then raise exception 'profile from line: %',res; end if;
+ select * into r from public.profiles where id=cu;
+ if r.full_name is distinct from 'ทดสอบ LINE' or r.line_user_id is distinct from li1 or r.tambon_id is not null or r.role<>'customer' then raise exception 'profile from line: row'; end if;
+ if exists (select 1 from public.role_grants where profile_id=cu) then raise exception 'profile from line: grant created'; end if;
+ res:=public.start_customer_profile();
+ if res->>'existed' is distinct from 'true' then raise exception 'profile from line: second call %',res; end if;
+ perform set_config('request.jwt.claims',jsonb_build_object('sub',cu2,'role','authenticated',
+   'user_metadata',jsonb_build_object('line_display_name','ทดสอบ สอง','line_user_id','Uqa5-evil-'||cu2))::text,true);
+ res:=public.start_customer_profile();
+ if res->>'ok' is distinct from 'true' then raise exception 'profile from line: user_metadata call %',res; end if;
+ if (select line_user_id from public.profiles where id=cu2) is not null then raise exception 'profile from line: line id read from user_metadata'; end if;
+ checks:=checks+1;
+
+ -- name required, bad phone, line taken, clean phone saved
+ perform set_config('request.jwt.claims',jsonb_build_object('sub',cn,'role','authenticated')::text,true);
+ if public.start_customer_profile()->>'error' is distinct from 'name_required' then raise exception 'name required: none'; end if;
+ if public.start_customer_profile(' a ')->>'error' is distinct from 'name_required' then raise exception 'name required: short'; end if;
+ if public.start_customer_profile('QA name','12345')->>'error' is distinct from 'bad_phone' then raise exception 'name required: bad phone'; end if;
+ perform set_config('request.jwt.claims',jsonb_build_object('sub',cn,'role','authenticated','app_metadata',jsonb_build_object('line_user_id',li1))::text,true);
+ if public.start_customer_profile('QA name')->>'error' is distinct from 'line_taken' then raise exception 'name required: line taken'; end if;
+ perform set_config('request.jwt.claims',jsonb_build_object('sub',cn,'role','authenticated')::text,true);
+ res:=public.start_customer_profile('QA name','081-234 5678');
+ if res->>'ok' is distinct from 'true' or (select phone from public.profiles where id=cn) is distinct from '0812345678' then raise exception 'name required: ok call %',res; end if;
+ checks:=checks+1;
+
+ -- apply merchant needs pin
+ insert into public.profiles(id,full_name,is_test) values (m1,'QA applicant',true),(dv,'QA rider applicant',true);
+ perform set_config('request.jwt.claims',jsonb_build_object('sub',m1,'role','authenticated')::text,true);
+ details:=jsonb_build_object('name','QA ร้านใหม่','category','ข้าวแกง','address','ซอย 1','tambon_id',ta);
+ if public.apply_for_grant('merchant',details)->>'error' is distinct from 'no_pin' then raise exception 'apply merchant: no pin'; end if;
+ if public.apply_for_grant('merchant',details||jsonb_build_object('lat',91,'lng',100))->>'error' is distinct from 'no_pin' then raise exception 'apply merchant: lat range'; end if;
+ if public.apply_for_grant('merchant',details||jsonb_build_object('lat','13','lng',100))->>'error' is distinct from 'no_pin' then raise exception 'apply merchant: lat string'; end if;
+ if public.apply_for_grant('shop',details)->>'error' is distinct from 'bad_kind' then raise exception 'apply merchant: bad kind'; end if;
+ if public.apply_for_grant('merchant',details||jsonb_build_object('lat',13.5,'lng',100.5,'name','x'))->>'error' is distinct from 'bad_name' then raise exception 'apply merchant: bad name'; end if;
+ if public.apply_for_grant('merchant',details||jsonb_build_object('lat',13.5,'lng',100.5,'tambon_id',gen_random_uuid()))->>'error' is distinct from 'bad_tambon' then raise exception 'apply merchant: bad tambon'; end if;
+ if public.apply_for_grant('merchant',details||jsonb_build_object('lat',13.5,'lng',100.5,'phone','12'))->>'error' is distinct from 'bad_phone' then raise exception 'apply merchant: bad phone'; end if;
+ if exists (select 1 from public.merchants where profile_id=m1) or exists (select 1 from public.role_grants where profile_id=m1) then raise exception 'apply merchant: rejected input wrote rows'; end if;
+ res:=public.apply_for_grant('merchant',details||jsonb_build_object('lat',13.5,'lng',100.5,'phone','0899990000'));
+ if res->>'ok' is distinct from 'true' or res->>'grant_id' is null then raise exception 'apply merchant: ok %',res; end if;
+ select * into g from public.role_grants where profile_id=m1 and kind='merchant';
+ if g.status<>'pending' or g.id::text<>res->>'grant_id' then raise exception 'apply merchant: grant not pending'; end if;
+ if (select lat from public.merchants where profile_id=m1) is distinct from 13.5::float8 then raise exception 'apply merchant: lat'; end if;
+ select * into r from public.profiles where id=m1;
+ if r.role<>'merchant' or r.approved or r.phone is distinct from '0899990000' then raise exception 'apply merchant: legacy sync or phone'; end if;
+ res:=public.apply_for_grant('merchant',details||jsonb_build_object('lat',13.6,'lng',100.5,'name','QA ร้านแก้ชื่อ'));
+ if res->>'ok' is distinct from 'true' or (select count(*) from public.merchants where profile_id=m1)<>1
+    or (select name from public.merchants where profile_id=m1) is distinct from 'QA ร้านแก้ชื่อ' or (select lat from public.merchants where profile_id=m1) is distinct from 13.6::float8
+    then raise exception 'apply merchant: re-send %',res; end if;
+ update public.role_grants set status='rejected',reason='ไม่ผ่าน',approved_by=m1,approved_at=now() where profile_id=m1 and kind='merchant';
+ res:=public.apply_for_grant('merchant',details||jsonb_build_object('lat',13.6,'lng',100.5));
+ select * into g from public.role_grants where profile_id=m1 and kind='merchant';
+ if res->>'ok' is distinct from 'true' or g.status<>'pending' or g.reason is not null or g.approved_by is not null or g.approved_at is not null then raise exception 'apply merchant: rejected re-apply %',to_jsonb(g); end if;
+ update public.role_grants set status='approved' where profile_id=m1 and kind='merchant';
+ if public.apply_for_grant('merchant',details||jsonb_build_object('lat',13.6,'lng',100.5))->>'error' is distinct from 'already_has' then raise exception 'apply merchant: already has'; end if;
+ perform set_config('request.jwt.claims',jsonb_build_object('sub',nop,'role','authenticated')::text,true);
+ if public.apply_for_grant('driver','{}')->>'error' is distinct from 'no_profile' then raise exception 'apply merchant: no profile'; end if;
+ perform set_config('request.jwt.claims',jsonb_build_object('sub',dv,'role','authenticated')::text,true);
+ if public.apply_for_grant('driver',jsonb_build_object('vehicle_type','rocket','tambon_id',ta))->>'error' is distinct from 'bad_vehicle' then raise exception 'apply driver: bad vehicle'; end if;
+ if public.apply_for_grant('driver',jsonb_build_object('vehicle_type','motorcycle','plate_number',repeat('9',21),'tambon_id',ta))->>'error' is distinct from 'bad_plate' then raise exception 'apply driver: plate'; end if;
+ res:=public.apply_for_grant('driver',jsonb_build_object('vehicle_type','motorcycle','plate_number','กข 1234','tambon_id',ta,'phone','0888880000'));
+ if res->>'ok' is distinct from 'true' or (select vehicle_type::text from public.drivers where profile_id=dv) is distinct from 'motorcycle'
+    or (select tambon_id from public.profiles where id=dv) is distinct from ta or (select status from public.role_grants where profile_id=dv and kind='driver') is distinct from 'pending'
+    or (select phone from public.profiles where id=dv) is distinct from '0888880000' then raise exception 'apply driver: ok %',res; end if;
+ update public.profiles set suspended_at=now() where id=dv;
+ if public.apply_for_grant('driver',jsonb_build_object('vehicle_type','motorcycle','tambon_id',ta))->>'error' is distinct from 'account_suspended' then raise exception 'apply driver: suspended'; end if;
+ update public.profiles set suspended_at=null where id=dv;
+ checks:=checks+1;
+
+ -- decide rules
+ insert into public.profiles(id,full_name,is_test) values (tm,'QA team',true),(tm2,'QA team 2',true),(ow,'QA owner',true),(c2,'QA plain',false),(mp,'QA nopin',true),(mq,'QA pin',true);
+ insert into public.role_grants(profile_id,kind,status) values (tm,'staff','approved'),(tm2,'staff','approved'),(ow,'owner','approved'),(tm,'merchant','pending'),(mp,'merchant','pending'),(mq,'merchant','pending');
+ insert into public.merchants(profile_id,tambon_id,name,is_test) values (mp,ta,'QA shop nopin',true);
+ insert into public.merchants(profile_id,tambon_id,name,is_test,lat,lng) values (mq,ta,'QA shop pin',true,13.2,100.2);
+ perform set_config('request.jwt.claims',jsonb_build_object('sub',tm,'role','authenticated')::text,true);
+ select id into gid from public.role_grants where profile_id=tm and kind='merchant';
+ if public.decide_grant(gid,'approved')->>'error' is distinct from 'own_grant' then raise exception 'decide rules: own grant'; end if;
+ select id into gid from public.role_grants where profile_id=mp and kind='merchant';
+ if public.decide_grant(gid,'approved')->>'error' is distinct from 'shop_no_pin' then raise exception 'decide rules: no pin'; end if;
+ select id into gid2 from public.role_grants where profile_id=tm2 and kind='staff';
+ if public.decide_grant(gid2,'suspended','ทดสอบ')->>'error' is distinct from 'not_allowed' then raise exception 'decide rules: team suspends staff'; end if;
+ select id into gid from public.role_grants where profile_id=ow and kind='owner';
+ if public.decide_grant(gid,'suspended','ทดสอบ')->>'error' is distinct from 'not_allowed' then raise exception 'decide rules: owner grant'; end if;
+ select id into gid from public.role_grants where profile_id=mq and kind='merchant';
+ if public.decide_grant(gid,'rejected')->>'error' is distinct from 'reason_required' or public.decide_grant(gid,'rejected','  a ')->>'error' is distinct from 'reason_required' then raise exception 'decide rules: reason required'; end if;
+ if public.decide_grant(gid,'suspended','เหตุผลดี')->>'error' is distinct from 'bad_transition' then raise exception 'decide rules: pending to suspended'; end if;
+ if public.decide_grant(gen_random_uuid(),'approved')->>'error' is distinct from 'not_found' then raise exception 'decide rules: not found'; end if;
+ res:=public.decide_grant(gid,'approved');
+ select * into g from public.role_grants where id=gid;
+ if res->>'ok' is distinct from 'true' or g.status<>'approved' or g.approved_by is distinct from tm or g.approved_at is null then raise exception 'decide rules: approve %',res; end if;
+ if not exists (select 1 from public.admin_actions where actor_id=tm and target_id=mq and action='grant.approved' and note='merchant: ') then raise exception 'decide rules: admin_actions'; end if;
+ if public.decide_grant(gid,'rejected','เหตุผลดี')->>'error' is distinct from 'bad_transition' then raise exception 'decide rules: approved to rejected'; end if;
+ res:=public.decide_grant(gid,'suspended','พักชั่วคราว');
+ if res->>'ok' is distinct from 'true' or (select status from public.role_grants where id=gid)<>'suspended' or (select reason from public.role_grants where id=gid) is distinct from 'พักชั่วคราว' then raise exception 'decide rules: suspend %',res; end if;
+ res:=public.decide_grant(gid,'approved');
+ if res->>'ok' is distinct from 'true' or (select reason from public.role_grants where id=gid) is not null then raise exception 'decide rules: unsuspend %',res; end if;
+ perform set_config('request.jwt.claims',jsonb_build_object('sub',c2,'role','authenticated')::text,true);
+ if public.decide_grant(gid,'suspended','เหตุผลดี')->>'error' is distinct from 'not_allowed' then raise exception 'decide rules: customer'; end if;
+ perform set_config('request.jwt.claims','{}',true);
+ if public.decide_grant(gid,'suspended','เหตุผลดี')->>'error' is distinct from 'not_allowed' then raise exception 'decide rules: no login'; end if;
+ perform set_config('request.jwt.claims',jsonb_build_object('sub',ow,'role','authenticated')::text,true);
+ res:=public.decide_grant(gid2,'suspended','ทดสอบ');
+ if res->>'ok' is distinct from 'true' or (select status from public.role_grants where id=gid2)<>'suspended' then raise exception 'decide rules: owner suspends staff %',res; end if;
+ checks:=checks+1;
+
+ -- customer_shops fixture: sa open+pin, ss suspended owner, stt test shop, sn no pin
+ insert into public.profiles(id,full_name,is_test) values (oa,'QA owner a',false),(os,'QA owner s',false),(ot,'QA owner t',true),(ons,'QA owner n',false),(tcu,'QA test customer',true);
+ insert into public.role_grants(profile_id,kind,status) values (oa,'merchant','approved'),(os,'merchant','suspended'),(ot,'merchant','approved'),(ons,'merchant','approved');
+ insert into public.merchants(id,profile_id,tambon_id,name,is_test,lat,lng) values
+  (sa,oa,ta,'QA shop a',false,13.0,100.0),(ss,os,ta,'QA shop s',false,13.0001,100.0),(stt,ot,ta,'QA shop t',true,13.0002,100.0);
+ insert into public.merchants(id,profile_id,tambon_id,name,is_test) values (sn,ons,ta,'QA shop n',false);
+ perform set_config('request.jwt.claims','{}',true);
+ perform set_config('role','anon',true);
+ if public.customer_shops(999,100)->>'error' is distinct from 'bad_point' or public.customer_shops(13,null)->>'error' is distinct from 'bad_point'
+    or public.customer_shops(null,null)->>'error' is distinct from 'bad_point' or public.customer_shops(13,181)->>'error' is distinct from 'bad_point'
+    or public.customer_shops('NaN'::float8,100)->>'error' is distinct from 'bad_point' or public.customer_shops(null,100,'x')->>'error' is distinct from 'bad_point' then
+   perform set_config('role','postgres',true); raise exception 'customer_shops: bad point'; end if;
+ res:=public.customer_shops(13.0,100.0);
+ perform set_config('role','postgres',true);
+ select e into el from jsonb_array_elements(res->'shops') e where e->>'id'=sa::text;
+ if res->>'ok' is distinct from 'true' or el is null or el->>'distance_km' is null or el->>'fee' is null or (el->>'is_open')<>'true' or (el->>'has_pin')<>'true' then raise exception 'customer_shops: shop a %',res; end if;
+ if (select array_agg(k order by k) from jsonb_object_keys(el) k) is distinct from array['category','distance_km','fee','has_pin','id','is_open','name','tambon_id'] then raise exception 'customer_shops: keys %',el; end if;
+ if jsonb_path_exists(res,'$.shops[*].lat') or jsonb_path_exists(res,'$.shops[*].lng') or res::text like '%"lat"%' or res::text like '%"lng"%' then raise exception 'customer_shops: lat/lng leaked'; end if;
+ if jsonb_path_exists(res,'$.shops[*] ? (@.id == $id)',jsonb_build_object('id',stt::text)) then raise exception 'customer_shops: test shop visible to anon'; end if;
+ if jsonb_path_exists(res,'$.shops[*] ? (@.id == $id)',jsonb_build_object('id',ss::text)) then raise exception 'customer_shops: suspended owner visible'; end if;
+ if jsonb_path_exists(res,'$.shops[*] ? (@.id == $id)',jsonb_build_object('id',sn::text)) then raise exception 'customer_shops: shop without pin in point mode'; end if;
+ perform set_config('role','anon',true);
+ res:=public.customer_shops(null,null,'qa-signup-a-'||ta);
+ perform set_config('role','postgres',true);
+ if not jsonb_path_exists(res,'$.shops[*] ? (@.id == $id)',jsonb_build_object('id',sa::text)) or not jsonb_path_exists(res,'$.shops[*] ? (@.id == $id && @.has_pin == false)',jsonb_build_object('id',sn::text)) then raise exception 'customer_shops: tambon mode %',res; end if;
+ if jsonb_path_exists(res,'$.shops[*] ? (@.id == $id)',jsonb_build_object('id',ss::text)) or jsonb_path_exists(res,'$.shops[*] ? (@.id == $id)',jsonb_build_object('id',stt::text)) or res::text like '%"lat"%' then raise exception 'customer_shops: tambon mode leak %',res; end if;
+ perform set_config('request.jwt.claims',jsonb_build_object('sub',tcu,'role','authenticated')::text,true);
+ perform set_config('role','authenticated',true);
+ res:=public.customer_shops(13.0,100.0);
+ perform set_config('role','postgres',true);
+ if not jsonb_path_exists(res,'$.shops[*] ? (@.id == $id)',jsonb_build_object('id',stt::text)) then raise exception 'customer_shops: test caller misses test shop'; end if;
+ perform set_config('request.jwt.claims',jsonb_build_object('sub',c2,'role','authenticated')::text,true);
+ res:=public.customer_shops(13.0,100.0);
+ if jsonb_path_exists(res,'$.shops[*] ? (@.id == $id)',jsonb_build_object('id',stt::text)) then raise exception 'customer_shops: plain customer sees test shop'; end if;
+ update public.merchants set is_open=false where id=sa;
+ res:=public.customer_shops(13.0,100.0);
+ if jsonb_path_exists(res,'$.shops[*] ? (@.id == $id)',jsonb_build_object('id',sa::text)) then raise exception 'customer_shops: closed shop in point mode'; end if;
+ res:=public.customer_shops(null,null,'qa-signup-a-'||ta);
+ if not jsonb_path_exists(res,'$.shops[*] ? (@.id == $id && @.is_open == false)',jsonb_build_object('id',sa::text)) then raise exception 'customer_shops: closed shop missing in tambon mode'; end if;
+ update public.merchants set is_open=true where id=sa;
+ checks:=checks+1;
+
+ -- rpc grants
+ if has_function_privilege('anon','public.start_customer_profile(text,text)','EXECUTE') or has_function_privilege('anon','public.apply_for_grant(text,jsonb)','EXECUTE')
+    or has_function_privilege('anon','public.decide_grant(uuid,text,text)','EXECUTE') then raise exception 'rpc grants: anon can execute an account RPC'; end if;
+ if not (has_function_privilege('authenticated','public.start_customer_profile(text,text)','EXECUTE') and has_function_privilege('authenticated','public.apply_for_grant(text,jsonb)','EXECUTE')
+    and has_function_privilege('authenticated','public.decide_grant(uuid,text,text)','EXECUTE') and has_function_privilege('authenticated','public.customer_shops(float8,float8,text)','EXECUTE')
+    and has_function_privilege('anon','public.customer_shops(float8,float8,text)','EXECUTE')) then raise exception 'rpc grants: missing execute'; end if;
+ raised:=false;
+ perform set_config('request.jwt.claims','{}',true); perform set_config('role','anon',true);
+ begin perform public.apply_for_grant('driver','{}'); exception when insufficient_privilege then raised:=true; end;
+ perform set_config('role','postgres',true);
+ if not raised then raise exception 'rpc grants: anon ran apply_for_grant'; end if;
+ checks:=checks+1;
+
+ -- signup gates gone: any account may register, update its details, pick a tambon
+ perform set_config('request.jwt.claims',jsonb_build_object('sub',oa,'role','authenticated')::text,true);
+ res:=public.register_line_customer('QA เจ้าของร้าน','0812345678',ta);
+ select * into r from public.profiles where id=oa;
+ if res->>'ok' is distinct from 'true' or r.tambon_id is distinct from ta or r.line_user_id is distinct from lioa or r.role<>'merchant' then raise exception 'signup gates gone: register_line_customer %',res; end if;
+ update public.profiles set line_user_id=lidv where id=dv;
+ res:=public.line_signup_customer(lidv,'QA ไรเดอร์','0812345678',ta);
+ if res->>'ok' is distinct from 'true' or res->>'updated' is distinct from 'true' or (select role::text from public.profiles where id=dv)<>'driver' then raise exception 'signup gates gone: line_signup_customer %',res; end if;
+ res:=public.food_flow('set_tambon',lidv,'qa-signup-a-'||ta);
+ if res->>'ok' is distinct from 'true' then raise exception 'signup gates gone: food_flow set_tambon %',res; end if;
+ checks:=checks+1;
+
+ -- no role reads left: no public function still decides on profiles.role / profiles.approved
+ -- allow-list (each may still mention role/approved on purpose):
+ allow:=array[
+  'legacy_role',                    -- builds the legacy role value from grants (display and mirror)
+  'role_grants_sync_profile',       -- grant -> profiles.role/approved mirror (stage 3 removes it)
+  'profiles_sync_grants',           -- profiles (bot writes) -> grants, upward only (stage 3 removes it)
+  'set_default_approval',           -- legacy profile trigger, kept while the bot still writes the columns
+  'profiles_guard_self_privilege',  -- legacy profile trigger
+  'profiles_partner_role_line_only',-- legacy profile trigger
+  'profiles_protect_partner',       -- legacy profile trigger
+  'profiles_guard_order_flag',      -- guards profiles.can_order_as_customer, which stays until stage 3
+  'tambon_admin_grant',             -- tambon agents (kept, untouched on purpose)
+  'tambon_admin_revoke',
+  'customer_chat_add',              -- writes customer_chat_turns.role (who spoke), not profiles.role
+  'customer_chat_context',          -- reads customer_chat_turns.role, not profiles.role
+  'profiles_suspension_guard'       -- guards writes to the profiles.approved column itself (kept on purpose, Task 3)
+ ];
+ select string_agg(p.proname,', ' order by p.proname) into leftover
+   from pg_proc p
+  where p.pronamespace='public'::regnamespace and p.prokind='f'
+    and regexp_replace(regexp_replace(p.prosrc,'auth\.role\(\)','','gi'),'''(role|approved)''','','g') ~ '\m(role|approved)\M'
+    and p.proname <> all (allow);
+ if leftover is not null then raise exception 'no role reads left: %',leftover; end if;
+ checks:=checks+1;
+
+ raise notice 'role_grants: % checks passed',checks;
+ perform set_config('role_grants.checks',checks::text,true);
+end;
+$$;
