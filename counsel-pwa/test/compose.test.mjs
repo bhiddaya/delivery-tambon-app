@@ -65,6 +65,7 @@ test("แปลสด: พรอมต์ล่ามสองภาษา แ�
 test("เว็บ: หลายข้อใส่เลขไทยกำกับ ข้อละบรรทัด; PC (ไม่ส่ง numbered) ใช้กติกาเดิม", async () => {
   const { spokenRule } = await import("../src/compose.mjs");
   assert.match(spokenRule("dhamma", 2, null, true), /๑\. ๒\. ๓\./);
+  assert.match(spokenRule("dhamma", 2, null, true), /ครบทุกข้อ/); // วิโมกข์ ๘ ต้องได้ครบ ๘ ข้อ
   assert.doesNotMatch(spokenRule("dhamma", 2, null, true), /ไม่มีรายการเลขข้อ/);
   assert.match(spokenRule("dhamma", 2), /ไม่มีรายการเลขข้อ/);
 });

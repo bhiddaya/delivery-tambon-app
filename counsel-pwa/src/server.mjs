@@ -225,7 +225,8 @@ const capSpeech = (text, max = 420) => {
 async function haikuAnswer(mode, query, found, length = 2, speaker = null, lang = null, numbered = false) {
   const raw = await compose({ systemPrompt: await readPrompt(mode), question: query, sourcesText: found.text, mode, length, speaker, lang, numbered });
   const answer = finishAnswer(raw, found.sources);
-  return { text: capSpeech(answer.text, lengthOf(length).cap), cites: answer.cites };
+  // เว็บ: วิโมกข์ ๘ ยาว 540 ตัวอักษร เพดาน 420 ของระดับ 2 ตัดข้อ ๘ ทิ้ง (เจ้าของ 5 ธ.ค. 2569 "มี ๘ ข้อ แต่ตอบ ๗ ข้อ") จึงใช้เพดานของระดับ 5
+  return { text: capSpeech(answer.text, lengthOf(numbered ? 5 : length).cap), cites: answer.cites };
 }
 
 // เพศของเสียงที่ผู้ใช้เลือก -> "male" | "female" | null (ใช้เลือกคำลงท้าย ครับ/ค่ะ ให้ตรงเสียง)
