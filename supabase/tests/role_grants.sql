@@ -259,6 +259,39 @@ begin
  if not coalesce((res->>'ok')::boolean,false) then raise exception 'rider out of reach: near rider of tambon B %',res; end if;
  checks:=checks+1;
 
+ -- line list matches claim: rider B (tambon B) ~1 km from shop a lists its pending paid order, ~33 km away does not;
+ -- the job rider B holds (fr) stays listed wherever the rider is
+ update public.profiles set line_user_id='Uqa-rider-b-'||rb where id=rb;
+ perform set_config('request.jwt.claims',jsonb_build_object('role','service_role')::text,true);
+ res:=public.line_partner_flow('Uqa-rider-b-'||rb);
+ if not coalesce(res->'jobs' @> jsonb_build_array(jsonb_build_object('id',fa)),false) then raise exception 'line list matches claim: near rider misses shop a order %',res; end if;
+ update public.drivers set lat=13.30 where profile_id=rb;
+ res:=public.line_partner_flow('Uqa-rider-b-'||rb);
+ if coalesce(res->'jobs' @> jsonb_build_array(jsonb_build_object('id',fa)),true) then raise exception 'line list matches claim: far rider lists shop a order %',res; end if;
+ if not coalesce(res->'jobs' @> jsonb_build_array(jsonb_build_object('id',fr)),false) then raise exception 'line list matches claim: held job hidden %',res; end if;
+ checks:=checks+1;
+
+ -- assign follows reach: the team cannot hand shop a's order to rider B ~33 km away (same error as before); ~1 km away it can
+ perform set_config('request.jwt.claims',jsonb_build_object('sub',team,'role','authenticated')::text,true);
+ raised:=false;
+ begin
+  perform public.admin_assign_order(fa,rb);
+ exception when others then raised:=sqlerrm='เลือกได้เฉพาะไรเดอร์ที่อนุมัติแล้วของตำบลนี้'; end;
+ if not raised then raise exception 'assign follows reach: far rider assigned or other error'; end if;
+ update public.drivers set lat=13.01 where profile_id=rb;
+ perform public.admin_assign_order(fa,rb);
+ if (select driver_id from public.orders where id=fa) is distinct from rb then raise exception 'assign follows reach: near rider not assigned'; end if;
+ perform set_config('request.jwt.claims','{}',true);
+ checks:=checks+1;
+
+ -- broadcast audience unchanged: a plain approved customer's device is a target (as with profiles.approved); a pending merchant's is not
+ insert into public.push_subscriptions(profile_id,endpoint,p256dh,auth,kind) values
+  (cn,'https://qa.invalid/push/'||cn,'qa','qa','agent'),(e,'https://qa.invalid/push/'||e,'qa','qa','merchant');
+ res:=public.push_broadcast_targets();
+ if not res @> jsonb_build_array(jsonb_build_object('endpoint','https://qa.invalid/push/'||cn)) then raise exception 'broadcast audience: customer device missing'; end if;
+ if res @> jsonb_build_array(jsonb_build_object('endpoint','https://qa.invalid/push/'||e)) then raise exception 'broadcast audience: pending merchant device included'; end if;
+ checks:=checks+1;
+
  raise notice 'role_grants: % checks passed',checks;
  perform set_config('role_grants.checks',checks::text,true);
 end;

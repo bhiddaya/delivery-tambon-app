@@ -4,7 +4,7 @@
 -- and grants are unchanged (create or replace keeps ACLs).
 -- Unchanged on purpose: profiles_suspension_guard (guards writes to the profiles.approved column itself).
 
--- admin_assign_order: rider must hold an approved driver grant (was role + approved).
+-- admin_assign_order: rider must hold an approved driver grant (was role + approved) and be in reach of the pickup (rider_reaches, the same rule as claiming) instead of in the order's tambon; error text unchanged.
 CREATE OR REPLACE FUNCTION public.admin_assign_order(p_order_id bigint, p_driver_id uuid)
  RETURNS void
  LANGUAGE plpgsql
@@ -21,7 +21,8 @@ begin
   if o.status <> 'pending' or o.driver_id is not null then raise exception 'ออเดอร์นี้มีคนรับแล้วหรือไม่อยู่ในสถานะรอคนรับ'; end if;
   select * into d from public.profiles where id = p_driver_id;
   if not found or not public.grant_ok(d.id, 'driver') or d.suspended_at is not null
-     or d.tambon_id is distinct from o.tambon_id then
+     or not public.rider_reaches(d.id, coalesce(o.pickup_lat, (select m.lat from public.merchants m where m.id = o.merchant_id)),
+                                 coalesce(o.pickup_lng, (select m.lng from public.merchants m where m.id = o.merchant_id)), o.tambon_id) then
     raise exception 'เลือกได้เฉพาะไรเดอร์ที่อนุมัติแล้วของตำบลนี้';
   end if;
 
@@ -105,7 +106,7 @@ begin
     ) x), '[]'::jsonb);
 end $function$;
 
--- admin_send_sound_test: devices of people with an approved merchant/driver grant or on the team; search_path was public, vault, extensions, pg_temp (vault and net calls are schema-qualified).
+-- admin_send_sound_test: same audience as before: profiles.approved translated from grants (customer/superadmin, or the approved grant of the legacy role), not suspended; search_path was public, vault, extensions, pg_temp (vault and net calls are schema-qualified).
 CREATE OR REPLACE FUNCTION public.admin_send_sound_test()
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -122,8 +123,8 @@ begin
   if v_secret is null then raise exception 'ระบบแจ้งเตือนยังไม่พร้อม' using errcode = '55000'; end if;
   select coalesce(jsonb_object_agg(kind, n), '{}'::jsonb) into v_devices from (
     select s.kind, count(*) as n from public.push_subscriptions s join public.profiles p on p.id = s.profile_id
-     where (public.grant_ok(p.id, 'merchant') or public.grant_ok(p.id, 'driver') or public.team_member(p.id))
-       and p.suspended_at is null group by s.kind) x;
+     where p.suspended_at is null and (public.legacy_role(p.id) in ('customer','superadmin') or public.grant_ok(p.id, public.legacy_role(p.id)::text))
+     group by s.kind) x;
   insert into public.push_broadcast_log (created_by) values (auth.uid());
   perform net.http_post(url := 'https://kaeoxqiqonwjoqjoiiho.supabase.co/functions/v1/push-notify',
     headers := jsonb_build_object('Content-Type', 'application/json', 'x-notify-secret', v_secret),
@@ -635,7 +636,7 @@ AS $function$
     ));
 $function$;
 
--- line_my_status: shop and rider sections from grants (a person with both sees both); own orders for everyone; returned role/approved are the legacy mirror (legacy_role, approved grant of that role).
+-- line_my_status: shop and rider sections from grants (a person with both sees both); own orders for everyone; returned role/approved are the legacy mirror (legacy_role, approved grant of that role); rider pending-job count by reach (rider_reaches, the same rule as claiming) instead of tambon.
 CREATE OR REPLACE FUNCTION public.line_my_status(p_line_user_id text)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -648,7 +649,7 @@ declare
   m_names text;
   o record;
   lines text[] := '{}';
-  n int; rs record; sl_n int; sl_total numeric; py_n int; py_total numeric; ptb uuid; ptest boolean;
+  n int; rs record; sl_n int; sl_total numeric; py_n int; py_total numeric; ptest boolean;
   orders jsonb := '[]'::jsonb;
   st text;
   pay text;
@@ -735,7 +736,7 @@ begin
 
   -- อ่านอย่างเดียว: งานค้างตามบทบาท
   if p.approved and p.suspended_at is null then
-    select pr.tambon_id, pr.is_test into ptb, ptest from public.profiles pr where pr.id = p.id;
+    select pr.is_test into ptest from public.profiles pr where pr.id = p.id;
     if public.grant_ok(p.id, 'merchant') then
       select count(*) into n from public.orders ord
        where ord.merchant_id in (select mer.id from public.merchants mer where mer.profile_id = p.id)
@@ -743,8 +744,9 @@ begin
       lines := lines || format('งานค้างของร้านตอนนี้ %s รายการ', n);
     end if;
     if public.grant_ok(p.id, 'driver') and coalesce((select dr.is_online from public.drivers dr where dr.profile_id = p.id), false) then
-      select count(*) into n from public.orders ord
-       where ord.tambon_id = ptb and ord.is_test = ptest and ord.status = 'pending' and ord.driver_id is null
+      select count(*) into n from public.orders ord left join public.merchants mer on mer.id = ord.merchant_id
+       where public.rider_reaches(p.id, coalesce(ord.pickup_lat, mer.lat), coalesce(ord.pickup_lng, mer.lng), ord.tambon_id)
+         and ord.is_test = ptest and ord.status = 'pending' and ord.driver_id is null
          and (ord.type <> 'food' or ord.customer_paid_at is not null)
          and (ord.required_vehicle_type is null or ord.required_vehicle_type = (select dr.vehicle_type from public.drivers dr where dr.profile_id = p.id));
       lines := lines || format('งานที่รับได้ตอนนี้ในตำบล %s รายการ', n);
@@ -772,7 +774,7 @@ begin
 end;
 $function$;
 
--- line_partner_flow: shop/rider actions and home views need the approved grant; staff view for people without a merchant/driver grant (tambon admin_scopes rows no longer count); links on www.borvornthai.com (/liff -> /delivery, /liff/register -> /onboarding).
+-- line_partner_flow: shop/rider actions and home views need the approved grant; staff view for people without a merchant/driver grant (tambon admin_scopes rows no longer count); links on www.borvornthai.com (/liff -> /delivery, /liff/register -> /onboarding); rider job list: pending jobs by reach (rider_reaches, the same rule as claiming) instead of tambon, held jobs always listed.
 CREATE OR REPLACE FUNCTION public.line_partner_flow(p_line_user_id text, p_arg text DEFAULT NULL::text)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -873,10 +875,11 @@ begin
       'links',jsonb_build_object('ตั้งเวลา / เมนู',base||'/merchant','QR รับเงิน',base||'/account','ออเดอร์และเสียง',base||'/merchant/orders'));
   elsif public.grant_ok(p.id,'driver') then
     select coalesce(jsonb_agg(j),'[]') into jobs from (
-      select o.id,o.status,o.driver_id,o.pickup,o.dropoff,o.delivery_fee,o.customer_paid_at from public.orders o
-      where o.tambon_id=p.tambon_id and o.is_test=p.is_test and (
+      select o.id,o.status,o.driver_id,o.pickup,o.dropoff,o.delivery_fee,o.customer_paid_at from public.orders o left join public.merchants m on m.id=o.merchant_id
+      where o.is_test=p.is_test and (
         (o.driver_id=p.id and o.status in ('accepted','in_progress')) or
-        (o.status='pending' and o.driver_id is null and (o.type<>'food' or o.customer_paid_at is not null) and exists(select 1 from public.drivers dr where dr.profile_id=p.id and dr.is_online and (o.required_vehicle_type is null or dr.vehicle_type=o.required_vehicle_type))))
+        (o.status='pending' and o.driver_id is null and (o.type<>'food' or o.customer_paid_at is not null)
+         and public.rider_reaches(p.id,coalesce(o.pickup_lat,m.lat),coalesce(o.pickup_lng,m.lng),o.tambon_id) and exists(select 1 from public.drivers dr where dr.profile_id=p.id and dr.is_online and (o.required_vehicle_type is null or dr.vehicle_type=o.required_vehicle_type))))
       order by (o.driver_id=p.id) desc nulls last,o.created_at limit 10
     ) j;
     select coalesce(jsonb_agg(j),'[]') into payouts from (select id,amount from public.settlements where payee_profile_id=p.id and paid_out_at is not null and confirmed_at is null order by paid_out_at limit 10) j;
@@ -1102,7 +1105,7 @@ begin
   return jsonb_build_object('ok',true,'order_id',o.id,'action',p_action);
 end $function$;
 
--- push_broadcast_targets: devices of people with an approved merchant/driver grant or on the team (same filter as admin_send_sound_test).
+-- push_broadcast_targets: same audience as before: profiles.approved translated from grants (customer/superadmin, or the approved grant of the legacy role), not suspended (same filter as admin_send_sound_test).
 CREATE OR REPLACE FUNCTION public.push_broadcast_targets()
  RETURNS jsonb
  LANGUAGE sql
@@ -1111,8 +1114,7 @@ CREATE OR REPLACE FUNCTION public.push_broadcast_targets()
 AS $function$
   select coalesce(jsonb_agg(jsonb_build_object('id', s.id, 'endpoint', s.endpoint, 'p256dh', s.p256dh, 'auth', s.auth, 'kind', s.kind)), '[]'::jsonb)
     from public.push_subscriptions s join public.profiles p on p.id = s.profile_id
-   where (public.grant_ok(p.id, 'merchant') or public.grant_ok(p.id, 'driver') or public.team_member(p.id))
-     and p.suspended_at is null
+   where p.suspended_at is null and (public.legacy_role(p.id) in ('customer','superadmin') or public.grant_ok(p.id, public.legacy_role(p.id)::text))
 $function$;
 
 -- push_targets: shop device needs the approved merchant grant, rider device the approved driver grant, agent device = any team member (all tambons).
