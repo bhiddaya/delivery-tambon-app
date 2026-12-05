@@ -51,21 +51,15 @@ test('public page asks only for columns that anonymous visitors may read', async
   assert.equal(page.menu.length, 1);
 });
 
-test('signed-in customer keeps the area and test-account scoping', async () => {
+test('signed-in customer opens a shop from any tambon, still scoped to test accounts', async () => {
   const { db, calls } = fakeDb({ merchant: signedInMerchant, area: { ...publicArea, intake_blocked: true } });
-  const page = await load()(db, 'm1', { tambonId: 't1', isTest: false });
+  const page = await load()(db, 'm1', { isTest: false });
   const merchants = calls.find(c => c.table === 'merchants');
   assert.equal(merchants.cols, '*');
-  assert.deepEqual(merchants.eqs, [['id', 'm1'], ['tambon_id', 't1'], ['is_test', false]]);
+  assert.deepEqual(merchants.eqs, [['id', 'm1'], ['is_test', false]]);
   assert.match(calls.find(c => c.table === 'tambons').cols, /intake_blocked/);
   assert.equal(page.shop.address, 'ซอย 1');
   assert.equal(page.area.intake_blocked, true);
-});
-
-test('a signed-in customer without a tambon matches no shop', async () => {
-  const { db, calls } = fakeDb({ merchant: null });
-  await load()(db, 'm1', { tambonId: null, isTest: false });
-  assert.deepEqual(calls.find(c => c.table === 'merchants').eqs[1], ['tambon_id', '00000000-0000-0000-0000-000000000000']);
 });
 
 test('an unknown or hidden shop returns no shop and does not query the menu', async () => {

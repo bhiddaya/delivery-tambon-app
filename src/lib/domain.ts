@@ -62,8 +62,8 @@ export const ROLE_LABEL: Record<UserRole, string> = {
   customer: "ลูกค้า",
   driver: "ไรเดอร์",
   merchant: "ร้านค้า",
-  admin: "ตัวแทนตำบล",
-  superadmin: "ส่วนกลาง",
+  admin: "ทีมงาน",
+  superadmin: "เจ้าของ",
 };
 
 /**

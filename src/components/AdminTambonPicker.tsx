@@ -2,7 +2,6 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { useSession } from "@/lib/session-context";
 import { tambonDisplayName } from "@/lib/tambon-choice";
 import type { Tables } from "@/lib/types";
 
@@ -14,33 +13,23 @@ const SEARCH_THRESHOLD = 12;
 const MAX_RESULTS = 50;
 
 /**
- * ตำบลที่บัญชีนี้ดูแล: ส่วนกลาง = ทุกตำบล, ตัวแทน = ตำบลใน admin_scopes, admin = ตำบลของตัวเอง
- * (ตาราง tambons อ่านได้ทุกคน จึงต้องกรองเองไม่ให้ตัวแทนเห็นรายชื่อตำบลอื่นทั้งประเทศ)
+ * ตำบลที่ทีมงานเห็น: ทุกตำบลที่ RLS ให้เห็น (ทีมงานดูแลทุกตำบล เจ้าของตอบ 4 ธ.ค. 2569)
  */
 export function useManagedTambons() {
-  const { profile } = useSession();
   const [tambons, setTambons] = useState<Tambon[] | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     const supabase = createClient();
     (async () => {
-      let ids: string[] | null = null;
-      if (profile.role !== "superadmin") {
-        const { data: scopes } = await supabase.from("admin_scopes").select("tambon_id").eq("profile_id", profile.id);
-        const set = new Set((scopes ?? []).map((s) => s.tambon_id).filter(Boolean) as string[]);
-        if (profile.tambon_id && profile.role === "admin") set.add(profile.tambon_id);
-        ids = [...set];
-      }
-      let q = supabase.from("tambons").select("*").order("province").order("district").order("name");
-      if (ids) q = q.in("id", ids.length ? ids : ["00000000-0000-0000-0000-000000000000"]);
-      const { data } = await q;
+      // ทีมงานดูแลทุกตำบล — RLS ตัดสินว่าเห็นตำบลไหน
+      const { data } = await supabase.from("tambons").select("*").order("province").order("district").order("name");
       if (!cancelled) setTambons(data ?? []);
     })();
     return () => {
       cancelled = true;
     };
-  }, [profile.id, profile.role, profile.tambon_id]);
+  }, []);
 
   return tambons;
 }

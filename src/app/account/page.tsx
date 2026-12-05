@@ -8,7 +8,8 @@ import { Card, PageHeading } from "@/components/ui";
 import LinkLineCard from "@/components/LinkLineCard";
 import PaymentQrCard from "@/components/PaymentQrCard";
 import { PromptPayCard } from "@/components/PromptPayCard";
-import { AgentLinkCard } from "@/components/AgentLinkCard";
+import InstallPwa from "@/components/InstallPwa";
+import SignOutButton from "@/components/SignOutButton";
 import ChangePasswordCard from "@/components/ChangePasswordCard";
 import SetPhonePasswordCard from "@/components/SetPhonePasswordCard";
 import { ROLE_LABEL } from "@/lib/domain";
@@ -35,7 +36,6 @@ function AccountView() {
 
   // บัญชี LINE ตั้งเบอร์/รหัสผ่านเพิ่มเป็นทางเข้าสำรองได้
   const lineOnlyAccount = Boolean(email?.endsWith(LINE_ALIAS_DOMAIN));
-  const needsBackOffice = profile.role !== "customer";
 
   // อีเมลแฝงของผู้ที่สมัครด้วยเบอร์ไม่ใช่อีเมลจริง อย่าเอาไปโชว์ให้สับสน
   const realEmail = isPhoneAuthEmail(email) ? null : email;
@@ -53,7 +53,7 @@ function AccountView() {
           </div>
           <div className="flex justify-between py-1.5 border-t border-border">
             <dt className="text-ink-soft">บทบาท</dt>
-            <dd className="font-head font-semibold">{ROLE_LABEL[profile.role]}</dd>
+            <dd className="font-head font-semibold">{ROLE_LABEL[profile.role]}{profile.role !== "customer" && !profile.approved ? " · รออนุมัติ" : ""}</dd>
           </div>
           <div className="flex justify-between py-1.5 border-t border-border">
             <dt className="text-ink-soft">เบอร์โทร</dt>
@@ -70,13 +70,11 @@ function AccountView() {
           <div className="flex justify-between py-1.5 border-t border-border">
             <dt className="text-ink-soft">สถานะ</dt>
             <dd className="font-head font-semibold">
-              {profile.approved ? "อนุมัติแล้ว" : "รอตัวแทนตำบลอนุมัติ"}
+              {profile.approved ? "อนุมัติแล้ว" : "รอทีมงานอนุมัติ"}
             </dd>
           </div>
         </dl>
       </Card>
-
-      {profile.role !== "admin" && profile.role !== "superadmin" && <AgentLinkCard profileId={profile.id} />}
 
       {(profile.role === "driver" || profile.role === "merchant") && (
         <><PromptPayCard profileId={profile.id} initial={profile.promptpay_id} /><PaymentQrCard profile={profile} /></>
@@ -94,7 +92,8 @@ function AccountView() {
 
       <LinkLineCard linked={Boolean(profile.line_user_id)} />
 
-      {lineOnlyAccount && needsBackOffice ? (
+      {/* เข้าด้วย LINE อย่างเดียว (ทุกบทบาทรวมลูกค้า): ตั้งเบอร์และรหัสผ่านสำรองแทนการสมัครบัญชีที่สอง */}
+      {lineOnlyAccount ? (
         <SetPhonePasswordCard
           lineUserId={profile.line_user_id}
           highlight={false}
@@ -102,6 +101,12 @@ function AccountView() {
       ) : (
         <ChangePasswordCard />
       )}
+
+      <Card className="mb-4">
+        <Link href="/account/cashbook" className="flex min-h-11 items-center font-head font-semibold text-indigo">รายรับ–รายจ่ายส่วนตัว</Link>
+      </Card>
+      <div className="mb-4"><InstallPwa /></div>
+      <SignOutButton className="flex min-h-12 w-full items-center gap-3 rounded-xl bg-clay-tint px-4 text-sm font-semibold text-clay" />
     </div>
   );
 }

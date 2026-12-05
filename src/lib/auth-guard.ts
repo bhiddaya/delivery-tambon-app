@@ -1,7 +1,7 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { createClient, isSupabaseConfigured } from "@/lib/supabase/server";
-import { homePathFor, type UserRole } from "@/lib/domain";
+import type { UserRole } from "@/lib/domain";
 import type { Tables } from "@/lib/types";
 
 /**
@@ -44,13 +44,9 @@ export async function requireRole(role: UserRole, nextPath?: string): Promise<{
 
   if (!profile) redirect("/onboarding");
 
-  // ส่วนกลางดูแลทุกตำบล จึงผ่านด่านของตัวแทนตำบลได้ด้วย
-  // (ไม่ใช่ผ่านทุกด่าน — ส่วนกลางไม่ควรสวมเป็นลูกค้า ไรเดอร์ หรือร้านค้า)
+  // ระวัง: นี่คุมแค่ "เข้าหน้าไหนได้" เท่านั้น สิทธิ์เห็นข้อมูลจริง ๆ ยังคุมด้วย RLS ที่ฐานข้อมูล
   //
-  // ระวัง: นี่คุมแค่ "เข้าหน้าไหนได้" เท่านั้น สิทธิ์เห็นข้อมูลข้ามตำบลจริง ๆ
-  // ยังคุมด้วย RLS ที่ฐานข้อมูล ผ่านฟังก์ชัน is_superadmin()
-  //
-  // ยกเว้นโหมด "ดูแทน" (13 ต.ค. 2569): ส่วนกลางเลือกคนจากหน้า ร้านและไรเดอร์ → cookie view_as
+  // โหมด "ดูแทน" (13 ต.ค. 2569): ส่วนกลางเลือกคนจากหน้า ร้านและไรเดอร์ → cookie view_as
   // แล้วเปิดหน้าของบทบาทนั้นด้วยโปรไฟล์ของเขา AppShell ปิดทุกปุ่ม (อ่านอย่างเดียว)
   // ข้อมูลที่เห็นยังคุมด้วย RLS ของส่วนกลางเอง ไม่ได้สวมสิทธิ์ของคนนั้น
   let viewAs: Tables<"profiles"> | null = null;
@@ -59,22 +55,25 @@ export async function requireRole(role: UserRole, nextPath?: string): Promise<{
     const { data } = id ? await supabase.from("profiles").select("*").eq("id", id).maybeSingle() : { data: null };
     if (data?.role === role) viewAs = data;
   }
-  let allowed = profile.role === role || (profile.role === "superadmin" && role === "admin") || viewAs !== null;
-  // ตัวแทนตำบลที่ส่วนกลางแต่งตั้ง (admin_scopes) ยังมีบทบาทเดิม เช่นร้านค้า — ให้เข้าหลังบ้านตัวแทนได้
-  // ข้อมูลที่เห็นยังคุมด้วย RLS (can_admin_tambon) เฉพาะตำบลที่ได้รับแต่งตั้ง
+  // หน้าทีมงาน (/admin) เปิดเฉพาะเจ้าของ และทีมงานส่วนกลาง = แถว admin_scopes ที่ไม่ผูกตำบล (tambon_id is null)
+  // ตัวแทนตำบล (แถวที่ผูกตำบล) ยกเลิกแล้วตาม decision c4a4fa4c จึงไม่ผ่าน · บทบาท admin อย่างเดียวก็ไม่ผ่าน
+  // ข้อมูลที่เห็นยังคุมด้วย RLS (has_national_scope)
+  let allowed = role === "admin" ? profile.role === "superadmin" : profile.role === role || viewAs !== null;
   if (!allowed && role === "admin") {
     const { count } = await supabase
       .from("admin_scopes")
       .select("id", { count: "exact", head: true })
-      .eq("profile_id", profile.id);
+      .eq("profile_id", profile.id)
+      .is("tambon_id", null);
     allowed = (count ?? 0) > 0;
   }
-  if (!allowed) redirect(homePathFor(profile.role));
+  // ไม่เด้งเงียบ: บอกเหตุผลที่ /no-access (หน้านั้นใช้ requireSession จึงไม่วน)
+  if (!allowed) redirect(`/no-access?need=${role}`);
 
   // Password หรือ LINE ที่ server ยืนยันแล้ว และ session ต้องยังไม่ถูกเพิกถอน
   if (BACK_OFFICE_ROLES.includes(role)) {
     const { data: validSession, error } = await supabase.rpc("backoffice_session_valid");
-    if (error || validSession !== true) redirect("/login");
+    if (error || validSession !== true) redirect("/no-access?need=login");
   }
 
   if (viewAs) return { userId: viewAs.id, email: null, profile: viewAs, viewAs: true };

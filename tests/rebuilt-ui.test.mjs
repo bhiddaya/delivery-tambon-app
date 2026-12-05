@@ -33,6 +33,7 @@ function setup(overrides = {}) {
       state.calls.push({rpc:name,args});
       if(name==='shop_is_open') return {data:state.tables.merchants[0]?.is_open??false,error:null};
       if(name==='shop_has_pin') return {data:!state.noPin,error:null};
+      if(name==='estimate_delivery_fee') return {data:{ok:true,fee:25,distance_km:1},error:null};
       if(name==='register_line_customer') return {data:{ok:true},error:null};
       if(name==='partner_order_action') {
         if(state.race) return {data:{ok:false},error:null};
@@ -56,6 +57,7 @@ class Query {
   eq(field, value) { this.filters.push(row => row[field] === value); (this.conditions ??= []).push(['eq', field, value]); return this; }
   in(field, values) { this.filters.push(row => values.includes(row[field])); return this; }
   is(field, value) { this.filters.push(row => row[field] == value); (this.conditions ??= []).push(['is', field, value]); return this; }
+  not(field, op, value) { if (op === 'is') this.filters.push(row => row[field] != value); (this.conditions ??= []).push(['not', field, op, value]); return this; }
   or() { return this; }
   gte(field, value) { this.filters.push(row => row[field] >= value); return this; }
   order() { return this; }
@@ -94,7 +96,7 @@ async function value(element, text) {
 (async () => {
   fs.mkdirSync(path.dirname(cache), { recursive: true });
   await esbuild.build({
-    stdin: { contents: `export {default as JobSound} from './src/components/JobSound'; export {default as QuickFoodOrder} from './src/components/QuickFoodOrder'; export {default as RegisterCustomer} from './src/app/liff/register/page'; export {default as CustomerCatalog} from './src/rebuilt/CustomerCatalog'; export {default as ShopOrdering} from './src/rebuilt/ShopOrdering'; export {default as MerchantWorkspace} from './src/rebuilt/MerchantWorkspace'; export {default as MerchantOrders} from './src/rebuilt/MerchantOrders'; export {default as DriverWorkspace} from './src/rebuilt/DriverWorkspace'; export {default as CustomerOrders} from './src/rebuilt/CustomerOrders'; export {default as AdminOverview} from './src/rebuilt/AdminOverview'; export {default as ServiceRequest} from './src/rebuilt/ServiceRequest'; export {default as AppShell} from './src/components/AppShell';`, resolveDir: base, loader: 'tsx' },
+    stdin: { contents: `export {default as JobSound} from './src/components/JobSound'; export {default as QuickFoodOrder} from './src/components/QuickFoodOrder'; export {default as RegisterCustomer} from './src/app/liff/register/page'; export {default as CustomerCatalog} from './src/rebuilt/CustomerCatalog'; export {default as ShopOrdering} from './src/rebuilt/ShopOrdering'; export {default as MerchantWorkspace} from './src/rebuilt/MerchantWorkspace'; export {default as MerchantOrders} from './src/rebuilt/MerchantOrders'; export {default as DriverWorkspace} from './src/rebuilt/DriverWorkspace'; export {default as CustomerOrders} from './src/rebuilt/CustomerOrders'; export {default as AdminOverview} from './src/rebuilt/AdminOverview'; export {default as ServiceRequest} from './src/rebuilt/ServiceRequest'; export {default as AppShell} from './src/components/AppShell'; export {default as AccountPage} from './src/app/account/page'; export * as spot from './src/rebuilt/customer-spot';`, resolveDir: base, loader: 'tsx' },
     absWorkingDir: base, bundle: true, platform: 'node', format: 'cjs', outfile: cache, tsconfig: base + '/tsconfig.json', external: ['react', 'react/jsx-runtime'],
     plugins: [{ name: 'offline-only', setup(build) {
       build.onResolve({ filter: /^@\/lib\/(supabase\/client|session-context|use-line-session)$/ }, args => ({ path: args.path, namespace: 'mock' }));
@@ -102,7 +104,7 @@ async function value(element, text) {
       build.onLoad({ filter: /.*/, namespace: 'mock' }, args => {
         let contents;
         if (args.path.endsWith('supabase/client')) contents = 'export const createClient=()=>globalThis.__deliveryTest.db;';
-        else if (args.path.endsWith('session-context')) contents = 'export const useSession=()=>({profile:globalThis.__deliveryTest.profile,viewAs:globalThis.__deliveryTest.viewAs}); export const useOptionalSession=useSession;';
+        else if (args.path.endsWith('session-context')) contents = 'export const useSession=()=>({profile:globalThis.__deliveryTest.profile,email:globalThis.__deliveryTest.email??null,viewAs:globalThis.__deliveryTest.viewAs}); export const useOptionalSession=useSession;';
         else if (args.path.endsWith('use-line-session')) contents = 'export const useLineSession=()=>({ready:true,profile:globalThis.__deliveryTest.profile,liff:{status:"ready",isLoggedIn:true,profile:{displayName:"QA"}}});';
         else if (args.path === 'next/navigation') contents = 'export const useParams=()=>({id:globalThis.__deliveryTest.shopId}); export const usePathname=()=>globalThis.__deliveryTest.pathname; export const useSearchParams=()=>new URLSearchParams(); export const useRouter=()=>({push:(v)=>{globalThis.__deliveryTest.next=v},replace:(v)=>{globalThis.__deliveryTest.next=v},refresh:()=>{}});';
         else if (args.path === 'next/link') contents = 'import React from "react"; export default function Link({children,...props}){return React.createElement("a",props,children)}';
@@ -275,8 +277,98 @@ async function value(element, text) {
 
 
   setup(); state.fail = true; await mount(ui.CustomerCatalog); assert(host.querySelector('[role="alert"]')); assert(!host.textContent.includes('ยังไม่มีร้านเปิด')); state.fail = false; await click(button('ลองอีกครั้ง')); assert(host.textContent.includes('ร้านจำลอง')); await unmount();
-  setup({ tambons: [area, { ...area, id: 'unmanaged', name: 'ตำบลที่ไม่มีสิทธิ์' }] }); global.__deliveryTest.profile = { ...profile, role: 'admin' }; await mount(ui.AdminOverview); assert(!host.textContent.includes('ตำบลที่ไม่มีสิทธิ์')); assert(host.textContent.includes('ยังไม่ตั้งค่าส่ง 1 ตำบล')); assert(host.textContent.includes('0 บาท')); await unmount();
+  setup({ tambons: [area, { ...area, id: 'second', name: 'ตำบลที่สอง' }], admin_scopes: [{ profile_id: 'user', tambon_id: null }] }); global.__deliveryTest.profile = { ...profile, role: 'customer' }; await mount(ui.AdminOverview); assert(host.textContent.includes('ตำบลที่สอง'), 'central team sees every tambon'); assert(host.textContent.includes('ยังไม่ตั้งค่าส่ง 2 ตำบล')); assert(host.textContent.includes('0 บาท')); await unmount();
   setup(); await mount(ui.ServiceRequest, { type: 'parcel' }); assert(button('ตรวจรายละเอียด').disabled); const addresses = host.querySelectorAll('textarea'); await value(addresses[0], 'ร้านจำลอง จุดรับ'); await value(addresses[1], 'บ้านจำลอง จุดส่ง'); await React.act(async () => host.querySelector('form').dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }))); assert(host.querySelector('a[href*="line.me"]')); assert(!state.calls.some(c => c.operation === 'insert')); await unmount();
   setup(); await mount(ui.AppShell, { role: 'customer', children: React.createElement('h1', null, 'ทดสอบเนื้อหา') }); await click(host.querySelector('[aria-label="เปิดเมนูทั้งหมด"]')); assert(host.querySelector('dialog').open); await click(host.querySelector('[aria-label="ปิดเมนู"]')); assert(!host.querySelector('dialog').open); await unmount();
+  setup(); global.__deliveryTest.profile = { ...profile, role: 'merchant', approved: false }; global.__deliveryTest.email = 'shop@example.test'; await mount(ui.AccountPage); assert(host.textContent.includes('ร้านค้า · รออนุมัติ')); assert(host.querySelector('a[href="/account/cashbook"]'), 'cashbook moved into the account page'); assert(button('ออกจากระบบ'), 'sign-out lives on the account page'); await unmount();
+  setup(); global.__deliveryTest.profile = { ...profile, role: 'customer', line_user_id: 'U-qa' }; global.__deliveryTest.email = 'qa-account@line.invalid'; await mount(ui.AccountPage); { const heads = [...host.querySelectorAll('p')].map(p => p.textContent.trim()); assert(heads.includes('ตั้งเบอร์และรหัสผ่าน'), 'LINE-only customer gets the phone backup card'); assert(!heads.includes('รหัสผ่าน'), 'no change-password card without a password'); } global.__deliveryTest.email = undefined; await unmount();
+  setup(); await mount(ui.AppShell, { role: 'customer', children: null }); { const nav = host.querySelector('nav[aria-label="เมนูมือถือ"]'); assert.equal(nav.querySelectorAll('a').length, 3); assert(!nav.querySelector('button'), 'customer has no more button'); assert(!host.querySelector('a[href="/account/cashbook"]')); } await unmount();
+  setup(); global.__deliveryTest.profile = { ...profile, role: 'admin' }; await mount(ui.AppShell, { role: 'admin', children: null }); { const nav = host.querySelector('nav[aria-label="เมนูมือถือ"]'); assert.deepEqual([...nav.querySelectorAll('a')].map(a => a.getAttribute('href')), ['/admin', '/admin/orders', '/admin/people']); assert(nav.querySelector('button').textContent.includes('เพิ่มเติม')); assert(!host.querySelector('a[href="/admin/workspace"]')); assert(!host.querySelector('a[href="/admin/accounts"]')); assert(host.textContent.includes('ทีมงาน')); } await unmount();
   console.log('PASS retry, admin setup warning, service request review and mobile menu controls');
+
+  // ---- location first (spec 2.1): nearby shops from every tambon; the pin becomes the drop-off ----
+  const gps = ok => Object.defineProperty(navigator, 'geolocation', { configurable: true, value: { getCurrentPosition(resolve, reject) { if (ok) resolve({ coords: { latitude: 13, longitude: 100, accuracy: 20 } }); else reject({ code: 1, PERMISSION_DENIED: 1, message: 'denied' }); } } });
+  const settle = () => React.act(async () => { await new Promise(r => setTimeout(r, 5)); });
+  const picker = () => [...host.querySelectorAll('label')].find(l => l.textContent.includes('เลือกตำบลที่จะสั่ง'))?.querySelector('select');
+  const second = { ...area, id: 'second', slug: 'second-area', name: 'ตำบลที่สอง' };
+  const nearShops = [{ ...shop, lat: 13.01, lng: 100 }, { ...shop, id: 'shop2', tambon_id: 'second', name: 'ร้านตำบลที่สอง', lat: 13.002, lng: 100 }, { ...shop, id: 'shop3', name: 'ร้านไกล', lat: 14, lng: 100 }, { ...shop, id: 'shop4', name: 'ร้านไม่มีหมุด', lat: null, lng: null }];
+  const spotJson = JSON.stringify({ lat: 13, lng: 100, accuracy: 20, at: Date.now() });
+  localStorage.clear();
+  { const km = ui.spot.distanceKm({ lat: 13, lng: 100 }, { lat: 14, lng: 100 }); assert(km > 110.7 && km < 111.7, `1 degree of latitude is about 111 km, got ${km}`); }
+  localStorage.setItem('bowon.spot', '{bad'); assert.equal(ui.spot.readSpot(), null);
+  localStorage.setItem('bowon.spot', JSON.stringify({ lat: 95, lng: 100, accuracy: null })); assert.equal(ui.spot.readSpot(), null);
+  localStorage.setItem('bowon.spot', spotJson); assert.deepEqual(ui.spot.readSpot(), { lat: 13, lng: 100, accuracy: 20 });
+
+  localStorage.clear(); localStorage.setItem('bowon.spot', spotJson); setup({ tambons: [area, second], merchants: nearShops }); await mount(ui.CustomerCatalog); await settle();
+  { const t = host.textContent; assert(t.includes('ร้านตำบลที่สอง') && t.indexOf('ร้านตำบลที่สอง') < t.indexOf('ร้านจำลอง'), 'nearest shop first, across tambons'); assert(!t.includes('ร้านไกล'), 'beyond 15 km hidden'); assert(!t.includes('ร้านไม่มีหมุด'), 'shop without a pin is not in the nearby list'); assert(t.includes('ค่าส่งประมาณ 25 บาท')); }
+  assert(!state.calls.some(c => c.table === 'profiles' && c.operation !== 'read'), 'location never written to the account'); await unmount();
+
+  localStorage.clear(); gps(true); setup({ tambons: [area, second], merchants: nearShops }); global.__deliveryTest.profile = { ...profile, tambon_id: null }; await mount(ui.CustomerCatalog); await settle();
+  assert(button('ใช้ตำแหน่งตอนนี้'), 'location button first'); assert(picker(), 'tambon picker as fallback'); assert(!host.textContent.includes('ไปที่บัญชีของคุณ'));
+  await click(button('ใช้ตำแหน่งตอนนี้')); await settle();
+  assert.equal(JSON.parse(localStorage.getItem('bowon.spot')).lat, 13); assert(host.textContent.includes('ร้านตำบลที่สอง')); await unmount();
+
+  localStorage.clear(); gps(false); setup({ tambons: [area, second], merchants: nearShops }); global.__deliveryTest.profile = { ...profile, tambon_id: null }; await mount(ui.CustomerCatalog); await settle();
+  await click(button('ใช้ตำแหน่งตอนนี้')); await settle();
+  assert([...host.querySelectorAll('[role="status"]')].some(e => e.textContent.includes('เลือกตำบลแทน')), 'denied location says so'); assert(picker(), 'picker still offered');
+  await value(picker(), 'second-area'); await settle();
+  assert.equal(localStorage.getItem('bowon.tambon'), 'second-area'); assert(host.textContent.includes('ร้านตำบลที่สอง')); assert(!host.textContent.includes('ร้านจำลอง')); await unmount();
+
+  localStorage.clear(); sessionStorage.clear(); localStorage.setItem('bowon.spot', spotJson); setup({ tambons: [area, second], merchants: nearShops, menu_items: [{ ...item, merchant_id: 'shop2' }] }); global.__deliveryTest.shopId = 'shop2'; await mount(ui.ShopOrdering); await settle();
+  assert(host.textContent.includes('ร้านตำบลที่สอง'), 'a shop in another tambon opens');
+  assert(!state.calls.some(c => c.table === 'merchants' && (c.conditions ?? []).some(x => x[0] === 'eq' && x[1] === 'tambon_id')), 'shop page no longer filters by the account tambon');
+  assert(state.calls.some(c => c.rpc === 'estimate_delivery_fee' && c.args.p_lat === 13), 'device pin prefilled as the drop-off');
+  await click(host.querySelector('[aria-label="เพิ่ม ข้าวผัด ลงรายการ"]')); assert(host.textContent.includes('ปักตำแหน่งแล้ว'));
+  await value(host.querySelector('textarea'), 'บ้านเลขที่จำลอง 1'); await click(button('ตรวจรายการ'));
+  { const message = decodeURIComponent(host.querySelector('a[href*="line.me"]').href); assert(message.includes('area=second-area'), 'order goes to the shop tambon'); assert(message.includes('lat=13'), 'order carries the pin'); }
+  localStorage.clear(); sessionStorage.clear(); global.__deliveryTest.shopId = 'shop'; await unmount();
+  console.log('PASS nearby shops from every tambon, tambon fallback, and the pin becomes the drop-off');
+  // ---- rider shares location while online (spec 2.1) ----
+  { const realSet = global.setInterval, realClear = global.clearInterval; const timers = [], cleared = [];
+    global.setInterval = (fn, ms) => { timers.push({ fn, ms }); return timers.length; }; global.clearInterval = id => { cleared.push(id); };
+    let seen = 'visible'; Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => seen });
+    gps(true); setup({ drivers: [{ profile_id: 'user', vehicle_type: 'motorcycle', is_online: false }] }); global.__deliveryTest.profile = { ...profile, role: 'driver' }; await mount(ui.DriverWorkspace);
+    const patches = () => state.calls.filter(c => c.table === 'drivers' && c.operation === 'update').map(c => c.patch);
+    const fixes = () => patches().filter(p => p.lat === 13).length;
+    await click(button('เปิดพร้อมรับงาน')); await settle();
+    { const online = patches().findIndex(p => p.is_online === true), located = patches().findIndex(p => p.lat === 13); assert(online >= 0 && located > online, 'going online sends the location right after'); }
+    const ping = timers.findIndex(t => t.ms === 120000); assert(ping >= 0, 'pings every two minutes while online');
+    const before = fixes();
+    await React.act(async () => { timers[ping].fn(); }); await settle(); assert.equal(fixes(), before + 1, 'the interval sends the location');
+    seen = 'hidden'; await React.act(async () => { timers[ping].fn(); }); await settle(); assert.equal(fixes(), before + 1, 'no ping while the screen is hidden');
+    seen = 'visible'; await click(button('ออนไลน์ · กดพักงาน')); await settle();
+    assert(timers.every((t, i) => t.ms !== 120000 || cleared.includes(i + 1)), 'going offline stops every ping');
+    await unmount(); global.setInterval = realSet; global.clearInterval = realClear; }
+  console.log('PASS rider location goes out on going online and every two minutes while the screen is on');
+  // ---- final review fixes: each check names the finding it pins ----
+  { const misses = [], check = (ok, msg) => { if (!ok) misses.push(msg); };
+    const fresh = JSON.stringify({ lat: 13, lng: 100, accuracy: 20, at: Date.now() });
+    // 1. view-as must not write the owner's location into the rider's record
+    { const realSet = global.setInterval, timers = []; global.setInterval = (fn, ms) => { timers.push(ms); return 99; };
+      setup(); global.__deliveryTest.profile = { ...profile, role: 'driver' }; global.__deliveryTest.viewAs = true; await mount(ui.DriverWorkspace); await settle();
+      check(!timers.includes(120000), 'view-as never sends the owner location into the rider record');
+      await unmount(); global.__deliveryTest.viewAs = false; global.setInterval = realSet; }
+    // 2. signing out forgets the device location, so the next person on this phone does not get it
+    localStorage.clear(); localStorage.setItem('bowon.spot', fresh); setup(); await mount(ui.AccountPage); await click(button('ออกจากระบบ')); await settle();
+    check(localStorage.getItem('bowon.spot') === null, 'signing out forgets the device location'); await unmount();
+    // 3a. a location saved hours ago is not used
+    localStorage.setItem('bowon.spot', JSON.stringify({ lat: 13, lng: 100, accuracy: 20, at: Date.now() - 4 * 3600e3 })); check(ui.spot.readSpot() === null, 'a location older than three hours is not used');
+    localStorage.setItem('bowon.spot', JSON.stringify({ lat: 13, lng: 100, accuracy: 20 })); check(ui.spot.readSpot() === null, 'a location with no time is not used');
+    localStorage.setItem('bowon.spot', JSON.stringify({ lat: 13, lng: 100, accuracy: 20, at: Date.now() - 60e3 })); check(ui.spot.readSpot()?.lat === 13, 'a fresh location is used');
+    // 3b. the newest device location beats a pin kept earlier for this shop
+    localStorage.clear(); sessionStorage.clear(); localStorage.setItem('bowon.spot', fresh);
+    sessionStorage.setItem('shop-cart:shop', JSON.stringify({ basket: {}, address: '', note: '', pin: { lat: 14, lng: 100, accuracy: 20 } }));
+    setup({ tambons: [area, second], merchants: nearShops }); global.__deliveryTest.shopId = 'shop'; await mount(ui.ShopOrdering); await settle();
+    check(state.calls.filter(c => c.rpc === 'estimate_delivery_fee').at(-1)?.args.p_lat === 13, 'the newest location is the drop-off, not an older pin for this shop');
+    sessionStorage.clear(); await unmount();
+    // 4. nearby list skips shops in tambons that are not open yet or have paused orders
+    { const closed = { ...area, id: 'closed', slug: 'closed-area', name: 'ตำบลยังไม่เปิด', is_active: false }, paused = { ...area, id: 'paused', slug: 'paused-area', name: 'ตำบลพักรับ', intake_blocked: true };
+      localStorage.clear(); localStorage.setItem('bowon.spot', fresh);
+      setup({ tambons: [area, closed, paused], merchants: [{ ...shop, lat: 13.01, lng: 100 }, { ...shop, id: 'shopC', tambon_id: 'closed', name: 'ร้านตำบลยังไม่เปิด', lat: 13.001, lng: 100 }, { ...shop, id: 'shopP', tambon_id: 'paused', name: 'ร้านตำบลพักรับ', lat: 13.002, lng: 100 }] });
+      await mount(ui.CustomerCatalog); await settle();
+      const t = host.textContent; check(t.includes('ร้านจำลอง') && !t.includes('ร้านตำบลยังไม่เปิด') && !t.includes('ร้านตำบลพักรับ'), 'nearby list skips shops in tambons that cannot take orders');
+      check(state.calls.some(c => c.table === 'tambons' && String(c.fields).includes('intake_blocked')), 'the paused flag is read from the tambon');
+      localStorage.clear(); await unmount(); }
+    assert.deepEqual(misses, [], 'final review findings'); }
+  console.log('PASS final review fixes: view-as read only, sign-out forgets location, stale pins dropped, closed tambons hidden');
 })().catch(error => { console.error(error); process.exitCode = 1; });
