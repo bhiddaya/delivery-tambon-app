@@ -8,6 +8,8 @@ declare
  oa uuid:=gen_random_uuid(); ob uuid:=gen_random_uuid(); team uuid:=gen_random_uuid(); rb uuid:=gen_random_uuid();
  ra uuid:=gen_random_uuid(); cu uuid:=gen_random_uuid(); ow uuid:=gen_random_uuid();
  fa bigint; fb bigint; ride bigint; ids bigint[];
+ pp uuid:=gen_random_uuid(); pa uuid:=gen_random_uuid(); rp uuid:=gen_random_uuid(); cn uuid:=gen_random_uuid(); mib uuid:=gen_random_uuid();
+ po1 bigint; po2 bigint; fr bigint; res jsonb;
 begin
  -- backfill counts (before any test rows exist)
  select count(*) into n from public.role_grants where kind='merchant';
@@ -189,6 +191,72 @@ begin
  perform set_config('request.jwt.claims',jsonb_build_object('sub',ow,'role','authenticated')::text,true);
  if not public.is_superadmin() then raise exception 'owner only: owner is not superadmin'; end if;
  perform set_config('role','postgres',true);
+ checks:=checks+1;
+
+ -- two jobs one person: P has shop pa (next to shop a) and an approved driver grant;
+ -- shop grant suspended -> shop actions stop, rider work and ordering go on
+ insert into auth.users(id,email,raw_app_meta_data,raw_user_meta_data)
+ select x,'role-grants-'||x||'@qa.invalid','{}','{}' from unnest(array[pp,rp,cn]) x;
+ insert into public.profiles(id,full_name,role,approved,is_test,tambon_id,line_user_id,phone) values
+  (pp,'QA two jobs','customer',true,true,ta,'Uqa-two-jobs-'||pp,'0810000001'),
+  (rp,'QA pending rider','customer',true,true,ta,'Uqa-pending-rider-'||rp,null),
+  (cn,'QA no tambon','customer',true,true,null,'Uqa-no-tambon-'||cn,'0810000002');
+ insert into public.role_grants(profile_id,kind,status) values(pp,'merchant','approved'),(pp,'driver','approved'),(rp,'driver','pending');
+ insert into public.merchants(id,profile_id,tambon_id,name,is_test,lat,lng) values(pa,pp,ta,'QA shop P',true,13.00,100.00);
+ insert into public.drivers(profile_id,lat,lng,location_updated_at,is_online) values(pp,13.005,100.00,now(),true),(rp,13.001,100.00,now(),true);
+ insert into public.orders(type,status,tambon_id,customer_id,merchant_id,is_test,customer_paid_at) values('food','pending',ta,cu,pa,true,now()) returning id into po1;
+ insert into public.orders(type,status,tambon_id,customer_id,merchant_id,is_test,customer_paid_at) values('food','pending',ta,cu,pa,true,now()) returning id into po2;
+ res:=public.partner_order_action_core(pp,po1,'accept_shop');
+ if not coalesce((res->>'ok')::boolean,false) then raise exception 'two jobs one person: accept_shop %',res; end if;
+ update public.role_grants set status='suspended' where profile_id=pp and kind='merchant';
+ res:=public.partner_order_action_core(pp,po2,'accept_shop');
+ if res->>'error' is distinct from 'not_approved' then raise exception 'two jobs one person: suspended shop accept_shop %',res; end if;
+ res:=public.partner_order_action_core(pp,po1,'accept_driver');
+ if not coalesce((res->>'ok')::boolean,false) then raise exception 'two jobs one person: accept_driver %',res; end if;
+ insert into public.menu_items(id,merchant_id,name,price) values(mib,sb,'QA item b',50);
+ perform set_config('request.jwt.claims',jsonb_build_object('sub',pp,'role','authenticated')::text,true);
+ perform set_config('role','authenticated',true);
+ res:=public.customer_food_review(sb,jsonb_build_array(jsonb_build_object('id',mib,'qty',1)));
+ perform set_config('role','postgres',true);
+ if coalesce(res->>'error','') in ('line_login_required','registration_required','account_suspended') then raise exception 'two jobs one person: review %',res; end if;
+ checks:=checks+1;
+
+ -- no tambon write: customer of tambon A reviews shop b (tambon B) -> tambon stays A;
+ -- a customer with no tambon is not sent to pick one
+ update public.profiles set line_user_id='Uqa-cust-'||cu, phone='0810000003' where id=cu;
+ perform set_config('request.jwt.claims',jsonb_build_object('sub',cu,'role','authenticated')::text,true);
+ perform set_config('role','authenticated',true);
+ res:=public.customer_food_review(sb,jsonb_build_array(jsonb_build_object('id',mib,'qty',1)));
+ perform set_config('role','postgres',true);
+ if res->>'error' is not null then raise exception 'no tambon write: review %',res; end if;
+ if (select tambon_id from public.profiles where id=cu) is distinct from ta then raise exception 'no tambon write: tambon changed'; end if;
+ perform set_config('request.jwt.claims',jsonb_build_object('sub',cn,'role','authenticated')::text,true);
+ perform set_config('role','authenticated',true);
+ res:=public.customer_food_review(sb,jsonb_build_array(jsonb_build_object('id',mib,'qty',1)));
+ perform set_config('role','postgres',true);
+ if res->>'error' is not null then raise exception 'no tambon write: tambonless customer %',res; end if;
+ if (select tambon_id from public.profiles where id=cn) is not null then raise exception 'no tambon write: tambon written'; end if;
+ checks:=checks+1;
+
+ -- pending rider not dispatched: the nearest online test rider has only a pending grant
+ if exists (select 1 from public.find_nearest_driver(13.00,100.00,ta,null,true) x where x.profile_id=rp) then
+  raise exception 'pending rider not dispatched';
+ end if;
+ -- find_nearest_driver is SECURITY INVOKER; its direct caller service_role must still reach grant_ok
+ if not has_function_privilege('service_role','public.grant_ok(uuid,text)','EXECUTE') then
+  raise exception 'pending rider not dispatched: service_role cannot run grant_ok';
+ end if;
+ checks:=checks+1;
+
+ -- rider out of reach: rider B (tambon B) 33 km from shop a cannot claim its job; 1 km away can
+ update public.role_grants set status='approved' where profile_id=rb and kind='driver';
+ update public.drivers set lat=13.30, lng=100.00, location_updated_at=now(), is_online=true where profile_id=rb;
+ insert into public.orders(type,status,tambon_id,customer_id,merchant_id,is_test,customer_paid_at) values('food','pending',ta,cu,sa,true,now()) returning id into fr;
+ res:=public.partner_order_action_core(rb,fr,'accept_driver');
+ if res->>'error' is distinct from 'not_driver' then raise exception 'rider out of reach: far rider %',res; end if;
+ update public.drivers set lat=13.01 where profile_id=rb;
+ res:=public.partner_order_action_core(rb,fr,'accept_driver');
+ if not coalesce((res->>'ok')::boolean,false) then raise exception 'rider out of reach: near rider of tambon B %',res; end if;
  checks:=checks+1;
 
  raise notice 'role_grants: % checks passed',checks;
