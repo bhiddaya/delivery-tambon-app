@@ -61,3 +61,20 @@ test("แปลสด: พรอมต์ล่ามสองภาษา แ�
   assert.match(p, /When you hear Japanese, say the same thing in Thai/);
   assert.match(p, /Interpret only/);
 });
+
+test("เว็บ: หลายข้อใส่เลขไทยกำกับ ข้อละบรรทัด; PC (ไม่ส่ง numbered) ใช้กติกาเดิม", async () => {
+  const { spokenRule } = await import("../src/compose.mjs");
+  assert.match(spokenRule("dhamma", 2, null, true), /๑\. ๒\. ๓\./);
+  assert.doesNotMatch(spokenRule("dhamma", 2, null, true), /ไม่มีรายการเลขข้อ/);
+  assert.match(spokenRule("dhamma", 2), /ไม่มีรายการเลขข้อ/);
+});
+
+test("หน้าเว็บ: คำตอบไทยเป็นเลขไทย ข้อที่มาต่อกันในบรรทัดเดียวขึ้นบรรทัดใหม่", async () => {
+  const fs = await import("node:fs");
+  const vm = await import("node:vm");
+  const app = fs.readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
+  const thaiList = vm.runInNewContext(app.match(/const thaiList = [\s\S]*?: text;/)[0].replace("const thaiList =", ""));
+  assert.equal(thaiList("มรรคมี 3 ข้อ ๑. ความเห็นชอบ 2. ดำริชอบ\n๓. วาจาชอบ"), "มรรคมี ๓ ข้อ\n๑. ความเห็นชอบ\n๒. ดำริชอบ\n๓. วาจาชอบ");
+  assert.equal(thaiList("ราคา ๑.๕ บาท"), "ราคา ๑.๕ บาท"); // ทศนิยมไม่ขึ้นบรรทัด
+  assert.equal(thaiList("Step 1. go 2. stop"), "Step 1. go 2. stop"); // ภาษาอื่นไม่แตะ
+});

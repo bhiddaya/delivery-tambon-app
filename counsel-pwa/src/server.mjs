@@ -221,8 +221,9 @@ const capSpeech = (text, max = 420) => {
 // เครื่องมือที่ Gemini เรียก: คืน <sources> ให้ Gemini คิดเอง หรือคืนคำตอบของ Haiku ให้อ่าน
 // onAnswer(text): เสียง Paxa อ่านคำตอบของ Haiku ตรงตัว ไม่ต้องรอคำถอดเสียงของ Gemini
 // Haiku เขียนคำตอบจากผลค้น ด้วย prompt ของโหมด (counsel.txt / dhamma.txt จาก dhamma.prompts) -> { text, cites }
-async function haikuAnswer(mode, query, found, length = 2, speaker = null, lang = null) {
-  const raw = await compose({ systemPrompt: await readPrompt(mode), question: query, sourcesText: found.text, mode, length, speaker, lang });
+// numbered = เว็บ: หลายข้อใส่เลขไทยกำกับ ข้อละบรรทัด (NOVA บน PC /api/ask ไม่ส่ง)
+async function haikuAnswer(mode, query, found, length = 2, speaker = null, lang = null, numbered = false) {
+  const raw = await compose({ systemPrompt: await readPrompt(mode), question: query, sourcesText: found.text, mode, length, speaker, lang, numbered });
   const answer = finishAnswer(raw, found.sources);
   return { text: capSpeech(answer.text, lengthOf(length).cap), cites: answer.cites };
 }
@@ -245,7 +246,7 @@ async function runTool(mode, query, send, { haiku, onAnswer, length = 2, speaker
   // ข้อความที่ Gemini จะอ่านออกเสียงเอง: เปลี่ยนคำที่อ่านผิดเป็นตัวสะกดตามเสียง (pronounce.mjs) บอกในพรอมต์แล้ว Gemini อ่านคำอธิบายออกมาด้วย
   if (!haiku) return sayWords(formatSources(found.sources, mode === "nova" || mode === "search" ? "named" : false)); // ไม่มีรหัส [S#] ให้ Gemini พูดตาม
   try {
-    const { text, cites } = await haikuAnswer(mode, query, found, length, speaker, lang);
+    const { text, cites } = await haikuAnswer(mode, query, found, length, speaker, lang, true);
     if (mode === "dhamma" && cites.length) send({ type: "sources", items: cites });
     if (onAnswer) {
       onAnswer(text);
@@ -836,7 +837,7 @@ wss.on("connection", (ws, req) => {
           let first = true;
           return sonioxSpeak({
             apiKey: config.sonioxApiKey,
-            text: sayWords(text),
+            text: sayWords(text).replace(/[๐-๙]/g, (d) => d.charCodeAt(0) - 0x0e50), // เลขไทยในคำตอบเว็บ -> เลขอารบิกแบบที่ Soniox อ่านมาตลอด
             voice: sxVoice,
             lang: lang || "th",
             onAudio: (pcm) => {
@@ -855,7 +856,7 @@ wss.on("connection", (ws, req) => {
           send({ type: "searching" });
           try {
             const found = await searchTeachings(await toThaiQuery(await standaloneQuestion(question, history, chat)), mode);
-            const { text, cites } = await haikuAnswer(mode, withHistory(question, history), found, length, sxSpeaker, lang);
+            const { text, cites } = await haikuAnswer(mode, withHistory(question, history), found, length, sxSpeaker, lang, true);
             console.log(`soniox ${mouthName}: ถาม ${question.slice(0, 120)} | ที่มา ${cites.length}`);
             if (cites.length) send({ type: "sources", items: cites });
             history.push({ q: question, a: text });

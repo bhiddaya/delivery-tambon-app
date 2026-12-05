@@ -37,16 +37,19 @@ const TEACHER_NAME_RULE = "ถ้าต้องเอ่ยถึงผู้�
 // เสียง Paxa หยุดและตัดช่วงตรงจบประโยค (withPauses, splitForSpeech ใน paxa.mjs) จึงต้องรู้ว่าประโยคจบตรงไหน
 // ภาษาไทยไม่มีจุด: ให้ Haiku ขึ้นบรรทัดใหม่ (29 พ.ย. 2569 เจ้าของบอก "อ่านสะดุด ไม่เป็นธรรมชาติ" เพราะหยุด/ตัดกลางประโยค)
 const LINE_RULE = "ขึ้นบรรทัดใหม่ทุกครั้งที่จบประโยค";
+// เว็บ NOVA (เจ้าของสั่ง 5 ธ.ค. 2569 "ถ้ามีหลายข้อ ให้มีเลขกำกับเสมอ ให้ใช้เลขไทยทั้งหมด" "แต่ละข้อให้ขึ้นบรรทัดใหม่")
+// NOVA บน PC (/api/ask) ใช้กติกาเดิมตามระดับความยาว
+const NUMBERED_RULE = "ถ้าคำตอบมีหลายข้อ ต้องใส่เลขกำกับทุกข้อ ข้อละบรรทัด ถ้าตอบภาษาไทย ตัวเลขทุกตัวรวมเลขข้อเขียนเป็นเลขไทย (๑. ๒. ๓.)";
 const SPELLING_RULE = "ต้นฉบับบางส่วนมาจากการสแกน คำไทยทั่วไปที่ขาดหรือเกินวรรณยุกต์หรือสระชัดเจนให้สะกดให้ถูก แต่ห้ามแก้ศัพท์บาลีและคำเฉพาะของพ่อครู เช่น อาริยะ โลกุตระ ถีนมิทธะ";
 
-export function spokenRule(mode, level = 2, speaker = null) {
+export function spokenRule(mode, level = 2, speaker = null, numbered = false) {
   const voiceRule = SPEAKER_RULE[speaker] ? ` ${SPEAKER_RULE[speaker]}` : "";
-  return spokenRuleBase(mode, level).replace(/\)$/, `${voiceRule} ${TEACHER_NAME_RULE} ${SPELLING_RULE} ${LINE_RULE} ${LANGUAGE_RULE})`);
+  return spokenRuleBase(mode, level, numbered).replace(/\)$/, `${voiceRule} ${TEACHER_NAME_RULE} ${SPELLING_RULE} ${LINE_RULE} ${LANGUAGE_RULE})`);
 }
 
-function spokenRuleBase(mode, level) {
+function spokenRuleBase(mode, level, numbered) {
   const L = lengthOf(level);
-  const shape = L.list ? "ถ้าคำตอบเป็นรายการ ตอบเป็นข้อได้ ข้อละประโยคสั้นพร้อมความหมาย" : "ไม่มีรายการเลขข้อ";
+  const shape = numbered ? NUMBERED_RULE : L.list ? "ถ้าคำตอบเป็นรายการ ตอบเป็นข้อได้ ข้อละประโยคสั้นพร้อมความหมาย" : "ไม่มีรายการเลขข้อ";
   if (mode === "counsel") {
     return (
       "(ใช้หลัก P1-P6 และ <sources> เป็นฐานคิดหลัก ทุกประโยคที่ให้แนวคิดหรือคำแนะนำต้องมีรหัส [P#] และ/หรือ [S#] " +
@@ -219,12 +222,12 @@ export function createChat(config, fetchFn = fetch) {
 
 export function createComposer(config, fetchFn = fetch) {
   const chat = createChat(config, fetchFn);
-  return async function compose({ systemPrompt, question, sourcesText, mode = "dhamma", length = 2, speaker = null, lang = null }) {
+  return async function compose({ systemPrompt, question, sourcesText, mode = "dhamma", length = 2, speaker = null, lang = null, numbered = false }) {
     const json = await chat({
       max_tokens: length >= 4 ? 3500 : 1500, // ภาษาไทยใช้ token มาก คำตอบยาวต้องเผื่อ
       messages: [
         { role: "system", content: systemPrompt },
-        { role: "user", content: `${sourcesText}\nคำถาม: ${question}\n\n${spokenRule(mode, length, speaker)}${languageNote(question, lang)}` },
+        { role: "user", content: `${sourcesText}\nคำถาม: ${question}\n\n${spokenRule(mode, length, speaker, numbered)}${languageNote(question, lang)}` },
       ],
     });
     return json.choices[0].message.content;

@@ -8,7 +8,7 @@ const part = (from, to) => app.slice(app.indexOf(from), app.indexOf(to, app.inde
 const handlers = [
   part('async function beginVoiceConversation(mode)', '$("replyAudio").onchange'),
   part('function openConversation()', 'document.querySelector(".settings-link").onclick = openSettings'),
-  part('startBtns.forEach((b) => (b.onclick', 'if (!IS_NOVA && DEEP_MODES.includes(deepMode)) selectedMode'),
+  part('startBtns.forEach((b) => (b.onclick', 'if (DEEP_MODES.includes(deepMode)) selectedMode'),
 ].join('\n');
 
 function harness() {

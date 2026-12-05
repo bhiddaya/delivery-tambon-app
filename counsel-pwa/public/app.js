@@ -439,6 +439,14 @@ fetch("/config.json")
   })
   .catch(() => {});
 
+// ข้อความภาษาไทย (เจ้าของสั่ง 5 ธ.ค. 2569 "ให้ใช้เลขไทยทั้งหมด" "แต่ละข้อให้ขึ้นบรรทัดใหม่"): ตัวเลขเป็นเลขไทย ข้อที่มีเลขกำกับขึ้นบรรทัดใหม่
+// เสียง Paxa ส่งคำตอบมาทีละช่วงแล้วต่อด้วยช่องว่าง (case "speech") ข้อจึงมาต่อกันในบรรทัดเดียว
+// ponytail: เลข+จุด+ช่องว่างกลางประโยค ("เล่ม ๙. ") ถูกขึ้นบรรทัดด้วย ยังไม่เจอในคำตอบจริง
+const thaiList = (text) =>
+  /[ก-๛]/.test(text)
+    ? text.replace(/\d/g, (d) => String.fromCharCode(0x0e50 + Number(d))).replace(/([^\n])[^\S\n]+(?=[๑-๙][๐-๙]?[.)][^\S\n])/g, "$1\n")
+    : text;
+
 function addLine(kind, text, restore = false) {
   // คำถอดเสียงมาทีละไม่กี่คำ: ต่อท้ายกล่องเดิมของผู้พูดคนเดียวกัน ไม่แตกเป็นกล่องละคำ
   const last = logEl.lastElementChild;
@@ -450,6 +458,7 @@ function addLine(kind, text, restore = false) {
       .replace(/\s*\[[^\]]*?\b[SP]\d+[^\]]*\]/g, "")
       .replace(/([぀-ヿ㐀-鿿])\s+(?=[぀-ヿ㐀-鿿])/g, "$1")
       .replace(kind === "bot" ? /\*+/g : /$^/, ""); // คำถอดเสียงของ Gemini มี ** (ตัวหนา) ติดมา ไม่แสดง
+    if (kind === "bot") last.textContent = thaiList(last.textContent);
     logEl.scrollTop = logEl.scrollHeight;
     return;
   }
@@ -458,6 +467,7 @@ function addLine(kind, text, restore = false) {
   p.dataset.restore = String(restore);
   p._rawText = String(text);
   p.textContent = (restore ? unsay(text) : String(text)).replace(kind === "bot" ? /\*+/g : /$^/, "");
+  if (kind === "bot" || kind === "src") p.textContent = thaiList(p.textContent);
   logEl.appendChild(p);
   logEl.scrollTop = logEl.scrollHeight;
 }
@@ -1094,11 +1104,11 @@ async function mp3FromPcm(chunks) {
 // ไฟล์ข้อความ (.txt) อ่านได้บนมือถือทุกเครื่อง: คำถาม คำตอบ อ้างอิง เท่านั้น
 // (เจ้าของส่งตัวอย่าง 5 ธ.ค. 2569 "ทำตามตัวอย่างนี้": ไม่มีหัวเรื่อง ชื่อไฟล์เสียง และเวลา ชื่อไฟล์มีวันเวลาอยู่แล้ว)
 function replyNote(r) {
-  const refs = r.sources.length ? r.sources.map((s) => `- ${s}`) : [`- ${t("noteNoRefs")}`];
+  const refs = r.sources.length ? r.sources.map((s, i) => thaiList(`${i + 1}. ${s}`)) : [`- ${t("noteNoRefs")}`];
   return [
     `${t("noteQ")}: ${r.question || t("noteNoQ")}`,
     "",
-    `${t("noteA")}:`, r.answer.trim(), "",
+    `${t("noteA")}:`, thaiList(r.answer.trim()), "",
     `${t("noteRefs")}:`, ...refs, "",
   ].join("\n");
 }
