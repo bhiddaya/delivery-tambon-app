@@ -32,7 +32,7 @@ begin
 end;
 $function$;
 
--- admin_issue_link_code: codes for anyone with a merchant/driver grant (any status); role shown via legacy_role.
+-- admin_issue_link_code: codes for anyone with a merchant/driver grant (not rejected); role shown via legacy_role.
 CREATE OR REPLACE FUNCTION public.admin_issue_link_code(p_profile_id uuid)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -53,7 +53,7 @@ begin
           or (auth.uid() is null and session_user = 'postgres')) then
     raise exception 'ทำได้เฉพาะตัวแทนของตำบลนี้';
   end if;
-  if public.grant_of(t.id, 'merchant') is null and public.grant_of(t.id, 'driver') is null then raise exception 'ออกรหัสได้เฉพาะร้านค้าและไรเดอร์'; end if;
+  if coalesce(public.grant_of(t.id, 'merchant'),'') not in ('pending','approved','suspended') and coalesce(public.grant_of(t.id, 'driver'),'') not in ('pending','approved','suspended') then raise exception 'ออกรหัสได้เฉพาะร้านค้าและไรเดอร์'; end if;
   if t.suspended_at is not null then raise exception 'บัญชีนี้ถูกระงับอยู่'; end if;
 
   update public.profile_link_codes set revoked_at = now()
@@ -132,7 +132,7 @@ begin
   return jsonb_build_object('ok', true, 'devices', v_devices);
 end $function$;
 
--- admin_set_suspended: target needs a merchant/driver grant; anyone with a staff/owner grant (any status) needs the owner; restore writes the grant mirror instead of approved = true (no silent approval of a pending grant); role shown via legacy_role.
+-- admin_set_suspended: target needs a merchant/driver grant; anyone with a staff/owner grant (not rejected) needs the owner; restore writes the grant mirror instead of approved = true (no silent approval of a pending grant); role shown via legacy_role.
 CREATE OR REPLACE FUNCTION public.admin_set_suspended(p_profile_id uuid, p_suspend boolean, p_reason text)
  RETURNS void
  LANGUAGE plpgsql
@@ -147,8 +147,8 @@ begin
   if not found then raise exception 'ไม่พบบัญชี'; end if;
   if not public.can_admin_tambon(t.tambon_id) then raise exception 'ทำได้เฉพาะตัวแทนของตำบลนี้'; end if;
   if t.id = auth.uid() then raise exception 'ระงับบัญชีตัวเองไม่ได้'; end if;
-  if public.grant_of(t.id, 'driver') is null and public.grant_of(t.id, 'merchant') is null then raise exception 'ระงับได้เฉพาะร้านค้าและไรเดอร์'; end if;
-  if (public.grant_of(t.id, 'staff') is not null or public.grant_of(t.id, 'owner') is not null) and not public.is_superadmin() then
+  if coalesce(public.grant_of(t.id, 'driver'),'') not in ('pending','approved','suspended') and coalesce(public.grant_of(t.id, 'merchant'),'') not in ('pending','approved','suspended') then raise exception 'ระงับได้เฉพาะร้านค้าและไรเดอร์'; end if;
+  if (public.grant_of(t.id, 'staff') in ('pending','approved','suspended') or public.grant_of(t.id, 'owner') in ('pending','approved','suspended')) and not public.is_superadmin() then
     raise exception 'บัญชีนี้เป็นตัวแทนตำบล ต้องให้ส่วนกลางจัดการ';
   end if;
 
@@ -274,7 +274,7 @@ AS $function$
       from public.profiles p
       left join public.drivers d on d.profile_id = p.id
       left join public.tambons t on t.id = p.tambon_id
-     where public.grant_of(p.id, 'driver') is not null and not coalesce(p.is_test, false)), '[]'::jsonb)
+     where public.grant_of(p.id, 'driver') in ('pending','approved','suspended') and not coalesce(p.is_test, false)), '[]'::jsonb)
   );
 $function$;
 
@@ -450,7 +450,7 @@ declare v_pid uuid; v_active int;
 begin
   if coalesce(auth.role(), '') <> 'service_role' then raise exception 'ไม่มีสิทธิ์'; end if;
   select id into v_pid from public.profiles where line_user_id = p_line_user_id;
-  if v_pid is null or public.grant_of(v_pid, 'driver') is null then return jsonb_build_object('ok', false, 'reason', 'not_driver'); end if;
+  if v_pid is null or coalesce(public.grant_of(v_pid, 'driver'),'') not in ('pending','approved','suspended') then return jsonb_build_object('ok', false, 'reason', 'not_driver'); end if;
   if p_online then
     return jsonb_build_object('ok', true, 'online', (select is_online and location_updated_at > now() - interval '8 hours' from public.drivers where profile_id = v_pid));
   end if;
@@ -534,7 +534,7 @@ begin
     'tambon_id', tb.id, 'tambon', tb.name, 'account', tb.settlement_promptpay_id, 'others', others, 'slips', slips, 'payees', payees);
 end $function$;
 
--- line_link_profile: a LINE is freed only from accounts with no staff/owner grant (any status) and, unless a test partner, no merchant/driver grant; role/approved shown from grants.
+-- line_link_profile: a LINE is freed only from accounts with no staff/owner grant (not rejected) and, unless a test partner, no merchant/driver grant; role/approved shown from grants.
 CREATE OR REPLACE FUNCTION public.line_link_profile(p_line_user_id text, p_code text)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -577,9 +577,9 @@ begin
       -- บัญชีทดสอบของร้าน/ไรเดอร์ (เช่นตำบลบุ่งไหม) ปลดได้เสมอ ถ้าไม่ใช่ตัวแทนตำบล
       v_test_partner := coalesce(o.is_test, false)
          or exists (select 1 from public.merchants where profile_id = o.id and is_test);
-      if public.grant_of(o.id, 'staff') is null and public.grant_of(o.id, 'owner') is null
+      if coalesce(public.grant_of(o.id, 'staff'),'') not in ('pending','approved','suspended') and coalesce(public.grant_of(o.id, 'owner'),'') not in ('pending','approved','suspended')
          and (v_test_partner
-              or (public.grant_of(o.id, 'merchant') is null and public.grant_of(o.id, 'driver') is null
+              or (coalesce(public.grant_of(o.id, 'merchant'),'') not in ('pending','approved','suspended') and coalesce(public.grant_of(o.id, 'driver'),'') not in ('pending','approved','suspended')
                   and not exists (select 1 from public.orders where customer_id = o.id)
                   and not exists (select 1 from public.merchants where profile_id = o.id)
                   and not exists (select 1 from public.drivers where profile_id = o.id))) then
@@ -676,7 +676,7 @@ begin
     lines := lines || 'ใบสมัครของคุณยังรอตัวแทนตำบลตรวจและอนุมัติครับ'::text;
   end if;
 
-  if public.grant_of(p.id, 'driver') is not null then
+  if public.grant_of(p.id, 'driver') in ('pending','approved','suspended') then
     select is_online, today_jobs, today_earn, location_updated_at into d
       from public.drivers where profile_id = p.id;
     if d is not null then
@@ -685,7 +685,7 @@ begin
         coalesce(d.today_jobs, 0), coalesce(d.today_earn, 0)::numeric(12,0));
     end if;
   end if;
-  if public.grant_of(p.id, 'merchant') is not null then
+  if public.grant_of(p.id, 'merchant') in ('pending','approved','suspended') then
     select string_agg(name || case when is_open then ' (เปิดร้าน)' else ' (ปิดร้าน)' end, ', ')
       into m_names from public.merchants where profile_id = p.id;
     if m_names is not null then
@@ -698,8 +698,8 @@ begin
            (select max(e.created_at) from public.order_events e where e.order_id = o2.id) as last_event_at
       from public.orders o2
      where o2.customer_id = p.id
-        or (public.grant_of(p.id, 'driver') is not null and o2.driver_id = p.id and o2.status in ('accepted', 'in_progress'))
-        or (public.grant_of(p.id, 'merchant') is not null and o2.status in ('pending', 'accepted', 'in_progress')
+        or (public.grant_of(p.id, 'driver') in ('pending','approved','suspended') and o2.driver_id = p.id and o2.status in ('accepted', 'in_progress'))
+        or (public.grant_of(p.id, 'merchant') in ('pending','approved','suspended') and o2.status in ('pending', 'accepted', 'in_progress')
             and o2.merchant_id in (select id from public.merchants where profile_id = p.id))
      order by o2.created_at desc, o2.id desc
      limit 3
@@ -849,7 +849,7 @@ begin
     return jsonb_build_object('ok',true,'view','partner_result','text','บันทึกว่าคุณตรวจพบเงินเข้าบัญชีแล้ว');
   end if;
   ctx:=public.line_staff_context(p_line_user_id);
-  if coalesce((ctx->>'is_staff')::boolean,false) and public.grant_of(p.id,'merchant') is null and public.grant_of(p.id,'driver') is null and coalesce(a->>'action','home') in ('home','shop_status') then
+  if coalesce((ctx->>'is_staff')::boolean,false) and coalesce(public.grant_of(p.id,'merchant'),'') not in ('pending','approved','suspended') and coalesce(public.grant_of(p.id,'driver'),'') not in ('pending','approved','suspended') and coalesce(a->>'action','home') in ('home','shop_status') then
     staff_lvl:=ctx->>'level';
     if staff_lvl not in ('superadmin','admin') then
       select array_agg(distinct x) into scope_ids from (select p.tambon_id as x where public.team_member(p.id) and p.tambon_id is not null) q;
@@ -967,7 +967,7 @@ begin
   if not (sc->>'staff')::boolean then return jsonb_build_object('ok',false,'error','not_staff'); end if;
   if sc->>'profile_id' is null then return jsonb_build_object('ok',true,'view','partner_result','text','ทำไม่ได้: บัญชี LINE นี้ยังไม่มีโปรไฟล์ในระบบ'); end if;
   if op not in ('rider_online','rider_offline') then return jsonb_build_object('ok',false,'error','bad_action'); end if;
-  begin select * into p from public.profiles where id=(a->>'driver_profile_id')::uuid and public.grant_of(profiles.id,'driver') is not null;
+  begin select * into p from public.profiles where id=(a->>'driver_profile_id')::uuid and public.grant_of(profiles.id,'driver') in ('pending','approved','suspended');
   exception when others then return jsonb_build_object('ok',false,'error','bad_action'); end;
   if p.id is null then return jsonb_build_object('ok',true,'view','partner_result','text','ไม่พบไรเดอร์นี้แล้ว'); end if;
   if not ((sc->>'global')::boolean or p.tambon_id in (select (jsonb_array_elements_text(sc->'scope'))::uuid)) then
@@ -1180,7 +1180,7 @@ AS $function$
     count(*) filter (where public.grant_ok(p.id, 'driver'))::int
   from public.drivers d
   join public.profiles p on p.id = d.profile_id
-  where public.grant_of(p.id, 'driver') is not null
+  where public.grant_of(p.id, 'driver') in ('pending','approved','suspended')
     and p.tambon_id is not null
     and p.tambon_id = public.my_tambon_id()
   group by d.vehicle_type;

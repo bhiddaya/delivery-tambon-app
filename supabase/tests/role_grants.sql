@@ -9,7 +9,7 @@ declare
  ra uuid:=gen_random_uuid(); cu uuid:=gen_random_uuid(); ow uuid:=gen_random_uuid();
  fa bigint; fb bigint; ride bigint; ids bigint[];
  pp uuid:=gen_random_uuid(); pa uuid:=gen_random_uuid(); rp uuid:=gen_random_uuid(); cn uuid:=gen_random_uuid(); mib uuid:=gen_random_uuid();
- po1 bigint; po2 bigint; fr bigint; res jsonb;
+ po1 bigint; po2 bigint; fr bigint; res jsonb; tc uuid:=gen_random_uuid(); rj uuid:=gen_random_uuid();
 begin
  -- backfill counts (before any test rows exist)
  select count(*) into n from public.role_grants where kind='merchant';
@@ -265,6 +265,7 @@ begin
  perform set_config('request.jwt.claims',jsonb_build_object('role','service_role')::text,true);
  res:=public.line_partner_flow('Uqa-rider-b-'||rb);
  if not coalesce(res->'jobs' @> jsonb_build_array(jsonb_build_object('id',fa)),false) then raise exception 'line list matches claim: near rider misses shop a order %',res; end if;
+ if not coalesce((public.line_my_status('Uqa-rider-b-'||rb)->>'linked')::boolean,false) then raise exception 'line list matches claim: line_my_status smoke'; end if;
  update public.drivers set lat=13.30 where profile_id=rb;
  res:=public.line_partner_flow('Uqa-rider-b-'||rb);
  if coalesce(res->'jobs' @> jsonb_build_array(jsonb_build_object('id',fa)),true) then raise exception 'line list matches claim: far rider lists shop a order %',res; end if;
@@ -290,6 +291,19 @@ begin
  res:=public.push_broadcast_targets();
  if not res @> jsonb_build_array(jsonb_build_object('endpoint','https://qa.invalid/push/'||cn)) then raise exception 'broadcast audience: customer device missing'; end if;
  if res @> jsonb_build_array(jsonb_build_object('endpoint','https://qa.invalid/push/'||e)) then raise exception 'broadcast audience: pending merchant device included'; end if;
+ checks:=checks+1;
+
+ -- rejected is not a role: a person whose only grant is a rejected driver grant (with a drivers row) is no rider:
+ -- vehicle_availability of their own tambon C lists no vehicle; line_my_status shows no rider section
+ insert into public.tambons(id,name,slug) values(tc,'QA grants C','qa-grants-c-'||tc);
+ insert into auth.users(id,email,raw_app_meta_data,raw_user_meta_data) values(rj,'role-grants-'||rj||'@qa.invalid','{}','{}');
+ insert into public.profiles(id,full_name,role,approved,is_test,tambon_id,line_user_id) values(rj,'QA rejected rider','customer',true,true,tc,'Uqa-rejected-'||rj);
+ insert into public.role_grants(profile_id,kind,status,reason) values(rj,'driver','rejected','QA reject');
+ insert into public.drivers(profile_id,location_updated_at) values(rj,now()); -- all fields set, so line_my_status's "d is not null" holds
+ perform set_config('request.jwt.claims',jsonb_build_object('sub',rj,'role','authenticated')::text,true);
+ if exists (select 1 from public.vehicle_availability()) then raise exception 'rejected is not a role: listed by vehicle_availability'; end if;
+ perform set_config('request.jwt.claims','{}',true);
+ if public.line_my_status('Uqa-rejected-'||rj)->>'text' like '%สถานะรับงาน%' then raise exception 'rejected is not a role: rider section shown'; end if;
  checks:=checks+1;
 
  raise notice 'role_grants: % checks passed',checks;
