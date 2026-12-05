@@ -21,6 +21,12 @@ export function readChosenTambonSlug(): string | null {
   }
 }
 
+/** ลูกค้าเลือกตำบลเอง (ตอนไม่ได้ให้ตำแหน่ง) — จำในเครื่อง ไม่เขียนลงบัญชี */
+export function saveChosenTambonSlug(slug: string): void {
+  if (!/^[a-z0-9-]{2,40}$/.test(slug)) return;
+  try { window.localStorage.setItem(KEY, slug); } catch { /* เครื่องปิดที่เก็บข้อมูล */ }
+}
+
 /** "ตำบลบุ่งไหม" กับ "นวมินทร์" → แสดงเป็น "ตำบล…" ครั้งเดียว */
 export function tambonDisplayName(name: string): string {
   const n = name.trim();

@@ -33,6 +33,7 @@ function setup(overrides = {}) {
       state.calls.push({rpc:name,args});
       if(name==='shop_is_open') return {data:state.tables.merchants[0]?.is_open??false,error:null};
       if(name==='shop_has_pin') return {data:!state.noPin,error:null};
+      if(name==='estimate_delivery_fee') return {data:{ok:true,fee:25,distance_km:1},error:null};
       if(name==='register_line_customer') return {data:{ok:true},error:null};
       if(name==='partner_order_action') {
         if(state.race) return {data:{ok:false},error:null};
@@ -56,6 +57,7 @@ class Query {
   eq(field, value) { this.filters.push(row => row[field] === value); (this.conditions ??= []).push(['eq', field, value]); return this; }
   in(field, values) { this.filters.push(row => values.includes(row[field])); return this; }
   is(field, value) { this.filters.push(row => row[field] == value); (this.conditions ??= []).push(['is', field, value]); return this; }
+  not(field, op, value) { if (op === 'is') this.filters.push(row => row[field] != value); (this.conditions ??= []).push(['not', field, op, value]); return this; }
   or() { return this; }
   gte(field, value) { this.filters.push(row => row[field] >= value); return this; }
   order() { return this; }
@@ -94,7 +96,7 @@ async function value(element, text) {
 (async () => {
   fs.mkdirSync(path.dirname(cache), { recursive: true });
   await esbuild.build({
-    stdin: { contents: `export {default as JobSound} from './src/components/JobSound'; export {default as QuickFoodOrder} from './src/components/QuickFoodOrder'; export {default as RegisterCustomer} from './src/app/liff/register/page'; export {default as CustomerCatalog} from './src/rebuilt/CustomerCatalog'; export {default as ShopOrdering} from './src/rebuilt/ShopOrdering'; export {default as MerchantWorkspace} from './src/rebuilt/MerchantWorkspace'; export {default as MerchantOrders} from './src/rebuilt/MerchantOrders'; export {default as DriverWorkspace} from './src/rebuilt/DriverWorkspace'; export {default as CustomerOrders} from './src/rebuilt/CustomerOrders'; export {default as AdminOverview} from './src/rebuilt/AdminOverview'; export {default as ServiceRequest} from './src/rebuilt/ServiceRequest'; export {default as AppShell} from './src/components/AppShell'; export {default as AccountPage} from './src/app/account/page';`, resolveDir: base, loader: 'tsx' },
+    stdin: { contents: `export {default as JobSound} from './src/components/JobSound'; export {default as QuickFoodOrder} from './src/components/QuickFoodOrder'; export {default as RegisterCustomer} from './src/app/liff/register/page'; export {default as CustomerCatalog} from './src/rebuilt/CustomerCatalog'; export {default as ShopOrdering} from './src/rebuilt/ShopOrdering'; export {default as MerchantWorkspace} from './src/rebuilt/MerchantWorkspace'; export {default as MerchantOrders} from './src/rebuilt/MerchantOrders'; export {default as DriverWorkspace} from './src/rebuilt/DriverWorkspace'; export {default as CustomerOrders} from './src/rebuilt/CustomerOrders'; export {default as AdminOverview} from './src/rebuilt/AdminOverview'; export {default as ServiceRequest} from './src/rebuilt/ServiceRequest'; export {default as AppShell} from './src/components/AppShell'; export {default as AccountPage} from './src/app/account/page'; export * as spot from './src/rebuilt/customer-spot';`, resolveDir: base, loader: 'tsx' },
     absWorkingDir: base, bundle: true, platform: 'node', format: 'cjs', outfile: cache, tsconfig: base + '/tsconfig.json', external: ['react', 'react/jsx-runtime'],
     plugins: [{ name: 'offline-only', setup(build) {
       build.onResolve({ filter: /^@\/lib\/(supabase\/client|session-context|use-line-session)$/ }, args => ({ path: args.path, namespace: 'mock' }));
@@ -283,4 +285,42 @@ async function value(element, text) {
   setup(); await mount(ui.AppShell, { role: 'customer', children: null }); { const nav = host.querySelector('nav[aria-label="เมนูมือถือ"]'); assert.equal(nav.querySelectorAll('a').length, 3); assert(!nav.querySelector('button'), 'customer has no more button'); assert(!host.querySelector('a[href="/account/cashbook"]')); } await unmount();
   setup(); global.__deliveryTest.profile = { ...profile, role: 'admin' }; await mount(ui.AppShell, { role: 'admin', children: null }); { const nav = host.querySelector('nav[aria-label="เมนูมือถือ"]'); assert.deepEqual([...nav.querySelectorAll('a')].map(a => a.getAttribute('href')), ['/admin', '/admin/orders', '/admin/people']); assert(nav.querySelector('button').textContent.includes('เพิ่มเติม')); assert(!host.querySelector('a[href="/admin/workspace"]')); assert(!host.querySelector('a[href="/admin/accounts"]')); assert(host.textContent.includes('ทีมงาน')); } await unmount();
   console.log('PASS retry, admin setup warning, service request review and mobile menu controls');
+
+  // ---- location first (spec 2.1): nearby shops from every tambon; the pin becomes the drop-off ----
+  const gps = ok => Object.defineProperty(navigator, 'geolocation', { configurable: true, value: { getCurrentPosition(resolve, reject) { if (ok) resolve({ coords: { latitude: 13, longitude: 100, accuracy: 20 } }); else reject({ code: 1, PERMISSION_DENIED: 1, message: 'denied' }); } } });
+  const settle = () => React.act(async () => { await new Promise(r => setTimeout(r, 5)); });
+  const picker = () => [...host.querySelectorAll('label')].find(l => l.textContent.includes('เลือกตำบลที่จะสั่ง'))?.querySelector('select');
+  const second = { ...area, id: 'second', slug: 'second-area', name: 'ตำบลที่สอง' };
+  const nearShops = [{ ...shop, lat: 13.01, lng: 100 }, { ...shop, id: 'shop2', tambon_id: 'second', name: 'ร้านตำบลที่สอง', lat: 13.002, lng: 100 }, { ...shop, id: 'shop3', name: 'ร้านไกล', lat: 14, lng: 100 }, { ...shop, id: 'shop4', name: 'ร้านไม่มีหมุด', lat: null, lng: null }];
+  const spotJson = JSON.stringify({ lat: 13, lng: 100, accuracy: 20 });
+  localStorage.clear();
+  { const km = ui.spot.distanceKm({ lat: 13, lng: 100 }, { lat: 14, lng: 100 }); assert(km > 110.7 && km < 111.7, `1 degree of latitude is about 111 km, got ${km}`); }
+  localStorage.setItem('bowon.spot', '{bad'); assert.equal(ui.spot.readSpot(), null);
+  localStorage.setItem('bowon.spot', JSON.stringify({ lat: 95, lng: 100, accuracy: null })); assert.equal(ui.spot.readSpot(), null);
+  localStorage.setItem('bowon.spot', spotJson); assert.deepEqual(ui.spot.readSpot(), { lat: 13, lng: 100, accuracy: 20 });
+
+  localStorage.clear(); localStorage.setItem('bowon.spot', spotJson); setup({ tambons: [area, second], merchants: nearShops }); await mount(ui.CustomerCatalog); await settle();
+  { const t = host.textContent; assert(t.includes('ร้านตำบลที่สอง') && t.indexOf('ร้านตำบลที่สอง') < t.indexOf('ร้านจำลอง'), 'nearest shop first, across tambons'); assert(!t.includes('ร้านไกล'), 'beyond 15 km hidden'); assert(!t.includes('ร้านไม่มีหมุด'), 'shop without a pin is not in the nearby list'); assert(t.includes('ค่าส่งประมาณ 25 บาท')); }
+  assert(!state.calls.some(c => c.table === 'profiles' && c.operation !== 'read'), 'location never written to the account'); await unmount();
+
+  localStorage.clear(); gps(true); setup({ tambons: [area, second], merchants: nearShops }); global.__deliveryTest.profile = { ...profile, tambon_id: null }; await mount(ui.CustomerCatalog); await settle();
+  assert(button('ใช้ตำแหน่งตอนนี้'), 'location button first'); assert(picker(), 'tambon picker as fallback'); assert(!host.textContent.includes('ไปที่บัญชีของคุณ'));
+  await click(button('ใช้ตำแหน่งตอนนี้')); await settle();
+  assert.equal(JSON.parse(localStorage.getItem('bowon.spot')).lat, 13); assert(host.textContent.includes('ร้านตำบลที่สอง')); await unmount();
+
+  localStorage.clear(); gps(false); setup({ tambons: [area, second], merchants: nearShops }); global.__deliveryTest.profile = { ...profile, tambon_id: null }; await mount(ui.CustomerCatalog); await settle();
+  await click(button('ใช้ตำแหน่งตอนนี้')); await settle();
+  assert([...host.querySelectorAll('[role="status"]')].some(e => e.textContent.includes('เลือกตำบลแทน')), 'denied location says so'); assert(picker(), 'picker still offered');
+  await value(picker(), 'second-area'); await settle();
+  assert.equal(localStorage.getItem('bowon.tambon'), 'second-area'); assert(host.textContent.includes('ร้านตำบลที่สอง')); assert(!host.textContent.includes('ร้านจำลอง')); await unmount();
+
+  localStorage.clear(); sessionStorage.clear(); localStorage.setItem('bowon.spot', spotJson); setup({ tambons: [area, second], merchants: nearShops, menu_items: [{ ...item, merchant_id: 'shop2' }] }); global.__deliveryTest.shopId = 'shop2'; await mount(ui.ShopOrdering); await settle();
+  assert(host.textContent.includes('ร้านตำบลที่สอง'), 'a shop in another tambon opens');
+  assert(!state.calls.some(c => c.table === 'merchants' && (c.conditions ?? []).some(x => x[0] === 'eq' && x[1] === 'tambon_id')), 'shop page no longer filters by the account tambon');
+  assert(state.calls.some(c => c.rpc === 'estimate_delivery_fee' && c.args.p_lat === 13), 'device pin prefilled as the drop-off');
+  await click(host.querySelector('[aria-label="เพิ่ม ข้าวผัด ลงรายการ"]')); assert(host.textContent.includes('ปักตำแหน่งแล้ว'));
+  await value(host.querySelector('textarea'), 'บ้านเลขที่จำลอง 1'); await click(button('ตรวจรายการ'));
+  { const message = decodeURIComponent(host.querySelector('a[href*="line.me"]').href); assert(message.includes('area=second-area'), 'order goes to the shop tambon'); assert(message.includes('lat=13'), 'order carries the pin'); }
+  localStorage.clear(); sessionStorage.clear(); global.__deliveryTest.shopId = 'shop'; await unmount();
+  console.log('PASS nearby shops from every tambon, tambon fallback, and the pin becomes the drop-off');
 })().catch(error => { console.error(error); process.exitCode = 1; });

@@ -16,6 +16,7 @@ import { buildOrderMessage, mapLink, type Pin } from "./order-message";
 import { estimateKey, FAR_KM, loadDeliveryEstimate, type DeliveryEstimate } from "./delivery-estimate";
 import { useLiveData } from "./use-live-data";
 import { loadShopPage } from "./shop-data";
+import { readSpot, saveSpot } from "./customer-spot";
 import { DataState, EmptyPanel, PageIntro, Panel, ProductPhoto, inputClass, primaryButton, secondaryButton } from "./primitives";
 
 /** ตะกร้าที่เลือกไว้ เก็บใน sessionStorage ไว้ให้ตะกร้ายังอยู่ถ้า LINE โหลดหน้าใหม่ (เช่นหลังกดอนุญาตสิทธิ์) */
@@ -46,7 +47,6 @@ export default function ShopOrdering({ mode = "web" }: { mode?: "web" | "liff" }
   const liff = useLiff();
   const signedIn = Boolean(session);
   const inLiff = mode === "liff" && liff.status === "ready" && liff.isInClient;
-  const tambonId = session?.profile.tambon_id ?? null;
   const isTest = session?.profile.is_test ?? false;
   const [basket, setBasket] = useState<Basket>(() => readStored(storeKey)?.basket ?? {});
   const [query, setQuery] = useState("");
@@ -54,14 +54,15 @@ export default function ShopOrdering({ mode = "web" }: { mode?: "web" | "liff" }
   const [note, setNote] = useState(() => readStored(storeKey)?.note ?? "");
   const [review, setReview] = useState("");
   const [copied, setCopied] = useState("");
-  const [pin, setPin] = useState<Pin | null>(() => readStored(storeKey)?.pin ?? null);
+  // หมุดจากหน้า "สั่ง" (ตำแหน่งในเครื่อง) เป็นจุดส่งตั้งต้น ลูกค้าย้ายได้
+  const [pin, setPin] = useState<Pin | null>(() => readStored(storeKey)?.pin ?? readSpot());
   const [estimate, setEstimate] = useState<{ key: string; value: DeliveryEstimate | null } | null>(null);
   const [gps, setGps] = useState<"idle" | "loading" | "denied" | "failed">("idle");
   const [sending, setSending] = useState(false);
   const [sent, setSent] = useState(false);
   const [sendError, setSendError] = useState("");
   const [cartInView, setCartInView] = useState(false);
-  const loader = useCallback(() => loadShopPage(createClient(), id, signedIn ? { tambonId, isTest } : null), [id, signedIn, tambonId, isTest]);
+  const loader = useCallback(() => loadShopPage(createClient(), id, signedIn ? { isTest } : null), [id, signedIn, isTest]);
   const { data, loading, error, refresh } = useLiveData(loader, "merchants,menu_items,tambons");
   const shopId = data?.shop?.id;
   // แถบ "ดูตะกร้า" ติดล่างบนมือถือ ซ่อนเองเมื่อเลื่อนมาถึงตะกร้าแล้ว ไม่ให้บังปุ่มสั่ง
@@ -134,7 +135,9 @@ export default function ShopOrdering({ mode = "web" }: { mode?: "web" | "liff" }
     navigator.geolocation.getCurrentPosition(
       position => {
         const accuracy = position.coords.accuracy;
-        setPin({ lat: position.coords.latitude, lng: position.coords.longitude, accuracy: Number.isFinite(accuracy) ? accuracy : null });
+        const next = { lat: position.coords.latitude, lng: position.coords.longitude, accuracy: Number.isFinite(accuracy) ? accuracy : null };
+        setPin(next);
+        saveSpot(next);
         setGps("idle");
         setReview("");
         setSendError("");
