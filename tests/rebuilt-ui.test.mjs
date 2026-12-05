@@ -323,4 +323,21 @@ async function value(element, text) {
   { const message = decodeURIComponent(host.querySelector('a[href*="line.me"]').href); assert(message.includes('area=second-area'), 'order goes to the shop tambon'); assert(message.includes('lat=13'), 'order carries the pin'); }
   localStorage.clear(); sessionStorage.clear(); global.__deliveryTest.shopId = 'shop'; await unmount();
   console.log('PASS nearby shops from every tambon, tambon fallback, and the pin becomes the drop-off');
+  // ---- rider shares location while online (spec 2.1) ----
+  { const realSet = global.setInterval, realClear = global.clearInterval; const timers = [], cleared = [];
+    global.setInterval = (fn, ms) => { timers.push({ fn, ms }); return timers.length; }; global.clearInterval = id => { cleared.push(id); };
+    let seen = 'visible'; Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => seen });
+    gps(true); setup({ drivers: [{ profile_id: 'user', vehicle_type: 'motorcycle', is_online: false }] }); global.__deliveryTest.profile = { ...profile, role: 'driver' }; await mount(ui.DriverWorkspace);
+    const patches = () => state.calls.filter(c => c.table === 'drivers' && c.operation === 'update').map(c => c.patch);
+    const fixes = () => patches().filter(p => p.lat === 13).length;
+    await click(button('เปิดพร้อมรับงาน')); await settle();
+    { const online = patches().findIndex(p => p.is_online === true), located = patches().findIndex(p => p.lat === 13); assert(online >= 0 && located > online, 'going online sends the location right after'); }
+    const ping = timers.findIndex(t => t.ms === 120000); assert(ping >= 0, 'pings every two minutes while online');
+    const before = fixes();
+    await React.act(async () => { timers[ping].fn(); }); await settle(); assert.equal(fixes(), before + 1, 'the interval sends the location');
+    seen = 'hidden'; await React.act(async () => { timers[ping].fn(); }); await settle(); assert.equal(fixes(), before + 1, 'no ping while the screen is hidden');
+    seen = 'visible'; await click(button('ออนไลน์ · กดพักงาน')); await settle();
+    assert(timers.every((t, i) => t.ms !== 120000 || cleared.includes(i + 1)), 'going offline stops every ping');
+    await unmount(); global.setInterval = realSet; global.clearInterval = realClear; }
+  console.log('PASS rider location goes out on going online and every two minutes while the screen is on');
 })().catch(error => { console.error(error); process.exitCode = 1; });

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import JobSound from "@/components/JobSound";
 import { MapPin, Navigation, RefreshCw } from "lucide-react";
@@ -13,6 +13,9 @@ import { StatusChip } from "@/components/ui";
 import { nextDriverStatus } from "./order-logic";
 import { useLiveData } from "./use-live-data";
 import { DataState, EmptyPanel, PageIntro, Panel, StatCard, primaryButton, secondaryButton } from "./primitives";
+
+// ส่งตำแหน่งเองทุก 2 นาทีระหว่างออนไลน์และเปิดหน้าจออยู่ (spec ข้อ 2.1)
+export const RIDER_PING_MS = 120_000;
 
 export default function DriverWorkspace() {
   const { profile } = useSession();
@@ -37,12 +40,26 @@ export default function DriverWorkspace() {
   const { data, loading, error, refresh } = useLiveData(loader, "orders,drivers,profiles,settlements");
   const active = data?.mine.filter(o => o.status === "accepted" || o.status === "in_progress") ?? [];
   const today = data?.mine.filter(o => o.status === "delivered" && new Date(o.delivered_at ?? o.updated_at).getTime() >= bangkokDayStart(data.loaded)) ?? [];
-  async function run(action: () => Promise<void>) {
+  async function run(action: () => Promise<void>): Promise<boolean> {
     setBusy(true); setMessage("");
-    try { await action(); setConfirmation(null); refresh(); }
-    catch { setMessage("อัปเดตไม่สำเร็จ งานอาจเปลี่ยนสถานะหรือมีคนรับไปแล้ว กดอัปเดตและตรวจอีกครั้ง"); refresh(); }
+    try { await action(); setConfirmation(null); refresh(); return true; }
+    catch { setMessage("อัปเดตไม่สำเร็จ งานอาจเปลี่ยนสถานะหรือมีคนรับไปแล้ว กดอัปเดตและตรวจอีกครั้ง"); refresh(); return false; }
     finally { setBusy(false); }
   }
+  const sendLocation = useCallback(async () => {
+    if (!navigator.geolocation) throw new Error("no geolocation");
+    const point = await new Promise<GeolocationPosition>((resolve, reject) => navigator.geolocation.getCurrentPosition(resolve, reject, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }));
+    const result = await createClient().from("drivers").update({ lat: point.coords.latitude, lng: point.coords.longitude, location_updated_at: new Date().toISOString() }).eq("profile_id", profile.id).select("profile_id");
+    if (result.error || result.data?.length !== 1) throw new Error("location not saved");
+  }, [profile.id]);
+  const live = Boolean(data?.driver?.is_online && data.eligible);
+  useEffect(() => {
+    if (!live) return;
+    const ping = () => { if (document.visibilityState === "visible") sendLocation().catch(() => {}); };
+    const id = setInterval(ping, RIDER_PING_MS);
+    document.addEventListener("visibilitychange", ping);
+    return () => { clearInterval(id); document.removeEventListener("visibilitychange", ping); };
+  }, [live, sendLocation]);
   async function accept(order: OrderRow) {
     if (!data?.eligible || !data.driver?.is_online || active.length) return;
     await run(async () => {
@@ -60,11 +77,13 @@ export default function DriverWorkspace() {
   }
   async function locate() {
     if (!navigator.geolocation || !data?.driver) { setMessage("เบราว์เซอร์นี้ยังใช้ตำแหน่งไม่ได้ กรุณาเปิดผ่าน Chrome หรือ Safari"); return; }
-    await run(async () => {
-      const point = await new Promise<GeolocationPosition>((resolve, reject) => navigator.geolocation.getCurrentPosition(resolve, reject, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }));
-      const result = await createClient().from("drivers").update({ lat: point.coords.latitude, lng: point.coords.longitude, location_updated_at: new Date().toISOString() }).eq("profile_id", profile.id).select("profile_id");
-      if (result.error || result.data?.length !== 1) throw new Error("location not saved");
-    });
+    await run(sendLocation);
+  }
+  async function toggleOnline() {
+    if (!data?.driver) return;
+    const goingOnline = !data.driver.is_online;
+    const saved = await run(async () => { const result = await createClient().from("drivers").update({ is_online: goingOnline }).eq("profile_id", profile.id).select("profile_id"); if (result.error || result.data?.length !== 1) throw new Error("not saved"); });
+    if (saved && goingOnline) await locate();
   }
   function jobDetails(order: OrderRow) {
     return <><div className="flex flex-wrap items-center justify-between gap-3"><h3 className="text-lg font-semibold">{TYPE_LABEL[order.type]} #{order.id}</h3><StatusChip status={order.status} /></div><div className="mt-4 grid gap-4 sm:grid-cols-2">{[{ label: "จุดรับ", address: order.pickup }, { label: "จุดส่ง", address: order.dropoff }].map(p => <div key={p.label}><p className="text-xs text-ink-soft">{p.label}</p><p className="mt-2 text-sm leading-7">{p.address || "ดูรายละเอียดกับตัวแทน"}</p>{mapsLink(p.address) && <a href={mapsLink(p.address)!} target="_blank" rel="noreferrer" className="mt-1 inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-indigo"><Navigation size={16} aria-hidden="true" />เปิดแผนที่</a>}</div>)}</div>{order.note && <p className="mt-3 whitespace-pre-wrap rounded-xl bg-surface-2 p-3 text-sm leading-7">{order.note}</p>}<p className="mt-4 text-sm text-ink-soft">{order.type === "ride" ? "ค่าเรียกรถ" : "ค่าส่ง/บริการ"}ที่ลูกค้าชำระ <strong className="ml-2 text-ink">{money(Number(order.type === "ride" ? order.price : order.delivery_fee))}</strong></p></>;
@@ -77,7 +96,7 @@ export default function DriverWorkspace() {
     {data && !error && <>
       {!data.eligible && <Panel className="mb-5 border-marigold"><h2 className="text-lg font-semibold">{profile.suspended_at ? "บัญชีถูกพักการใช้งาน" : "กำลังรอตัวแทนอนุมัติ"}</h2><p className="mt-3 text-sm leading-7 text-ink-soft">ยังรับงานใหม่ไม่ได้ ตรวจข้อมูลสมัครและสอบถามตัวแทนตำบลผ่านหน้าบัญชี</p></Panel>}
       {!profile.line_user_id && <p className="mb-5 text-sm text-ink-soft">ผูก LINE เพื่อรับแจ้งงานใหม่ <Link href="/account" className="font-semibold text-indigo underline">ไปหน้าบัญชี</Link></p>}
-      {data.driver ? <Panel className="mb-6"><div className="flex flex-wrap items-center justify-between gap-4"><div><h2 className="text-lg font-semibold">{VEHICLE_LABEL[data.driver.vehicle_type]}</h2><p className="mt-2 text-sm text-ink-soft">{data.driver.is_online ? "พร้อมรับงานในตำบล" : "พักรับงานอยู่"}</p></div><button aria-pressed={data.driver.is_online} className={data.driver.is_online ? primaryButton : secondaryButton} disabled={busy || !data.eligible} onClick={() => run(async () => { const result = await createClient().from("drivers").update({ is_online: !data.driver!.is_online }).eq("profile_id", profile.id).select("profile_id"); if (result.error || result.data?.length !== 1) throw new Error("not saved"); })}>{data.driver.is_online ? "ออนไลน์ · กดพักงาน" : "เปิดพร้อมรับงาน"}</button></div><div className="mt-5 flex flex-wrap items-center gap-3 border-t border-border pt-4"><button className={secondaryButton} disabled={busy || !data.eligible} onClick={locate}><MapPin size={17} aria-hidden="true" />ส่งตำแหน่งปัจจุบัน</button><p className="text-xs leading-6 text-ink-soft">{data.driver.location_updated_at ? `ตำแหน่งล่าสุด ${new Date(data.driver.location_updated_at).toLocaleString("th-TH")}` : "ยังไม่มีตำแหน่ง · กดปุ่มเพื่ออนุญาตและส่งตำแหน่งครั้งนี้"}</p></div></Panel> : <EmptyPanel title="ยังไม่พบข้อมูลยานพาหนะ" text="ตรวจข้อมูลสมัครไรเดอร์ในหน้าบัญชีหรือติดต่อตัวแทนตำบล" />}
+      {data.driver ? <Panel className="mb-6"><div className="flex flex-wrap items-center justify-between gap-4"><div><h2 className="text-lg font-semibold">{VEHICLE_LABEL[data.driver.vehicle_type]}</h2><p className="mt-2 text-sm text-ink-soft">{data.driver.is_online ? "พร้อมรับงานในตำบล" : "พักรับงานอยู่"}</p></div><button aria-pressed={data.driver.is_online} className={data.driver.is_online ? primaryButton : secondaryButton} disabled={busy || !data.eligible} onClick={toggleOnline}>{data.driver.is_online ? "ออนไลน์ · กดพักงาน" : "เปิดพร้อมรับงาน"}</button></div><div className="mt-5 flex flex-wrap items-center gap-3 border-t border-border pt-4"><button className={secondaryButton} disabled={busy || !data.eligible} onClick={locate}><MapPin size={17} aria-hidden="true" />ส่งตำแหน่งปัจจุบัน</button><p className="text-xs leading-6 text-ink-soft">{data.driver.location_updated_at ? `ตำแหน่งล่าสุด ${new Date(data.driver.location_updated_at).toLocaleString("th-TH")}` : "ยังไม่มีตำแหน่ง · กดปุ่มเพื่ออนุญาตและส่งตำแหน่งครั้งนี้"}</p></div></Panel> : <EmptyPanel title="ยังไม่พบข้อมูลยานพาหนะ" text="ตรวจข้อมูลสมัครไรเดอร์ในหน้าบัญชีหรือติดต่อตัวแทนตำบล" />}
       <div className="mb-7 grid gap-4 sm:grid-cols-3"><StatCard label="กำลังจัดส่ง" value={active.length} note="งานของบัญชีนี้" /><StatCard label="ส่งสำเร็จวันนี้" value={today.length} note="นับตามเวลาไทย · สูงสุด 1,000 งานวันนี้" /><StatCard label="ยอดรอโอนจากตำบล" value={money(data.settlements.reduce((n, s) => n + Number(s.amount), 0))} note="จากรายการโอนจริงที่ยังไม่จ่ายออก" /></div>
       <section id="driver-jobs" className="mb-7 scroll-mt-28"><h2 className="mb-4 text-xl font-semibold">งานที่กำลังทำ</h2>{active.length ? <div className="space-y-4">{active.map(order => <Panel key={order.id} className="border-indigo">{jobDetails(order)}{confirmation === order.id ? <div className="mt-5 rounded-xl bg-jade-tint p-4"><p className="mb-3 text-sm leading-7">ส่งของถึงลูกค้าและตรวจความเรียบร้อยแล้วใช่ไหม?</p><div className="flex flex-wrap gap-3"><button className={primaryButton} disabled={busy} onClick={() => advance(order)}>ยืนยันส่งสำเร็จ</button><button className={secondaryButton} disabled={busy} onClick={() => setConfirmation(null)}>กลับไปตรวจงาน</button></div></div> : <button className={`${primaryButton} mt-5 w-full sm:w-auto`} disabled={busy || !data.eligible} onClick={() => order.status === "in_progress" ? setConfirmation(order.id) : advance(order)}>{busy ? "กำลังอัปเดต…" : DRIVER_ACTION_LABEL[order.status]}</button>}</Panel>)}</div> : <EmptyPanel title="ยังไม่มีงานที่กำลังทำ" text="เมื่อพร้อมรับงาน เปิดสถานะออนไลน์ แล้วเลือกงานที่รอรับด้านล่าง" />}</section>
       <section><h2 className="mb-4 text-xl font-semibold">งานที่รอรับ · {data.pending.length}</h2>{!data.driver?.is_online ? <EmptyPanel title="เปิดพร้อมรับงานเพื่อดูรายการ" text="พักงานได้เมื่อไม่สะดวก ระบบแสดงรายการที่ตรงกับยานพาหนะและตำบลของคุณ" /> : data.pending.length ? <div className="grid gap-4 xl:grid-cols-2">{data.pending.map(order => <Panel key={order.id}>{jobDetails(order)}<button className={`${primaryButton} mt-5 w-full`} disabled={busy || active.length > 0 || !data.eligible} onClick={() => accept(order)}>{active.length ? "ทำงานปัจจุบันให้เสร็จก่อน" : "รับงานนี้"}</button></Panel>)}</div> : <EmptyPanel title="ยังไม่มีงานรอรับตอนนี้" text="กดอัปเดตได้ และระบบจะโหลดข้อมูลใหม่เมื่อสถานะงานเปลี่ยน" />}</section>
