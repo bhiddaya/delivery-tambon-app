@@ -4,6 +4,10 @@ do $$
 declare
  a uuid:=gen_random_uuid(); b uuid:=gen_random_uuid(); c uuid:=gen_random_uuid(); d uuid:=gen_random_uuid(); e uuid:=gen_random_uuid();
  r record; n integer; checks integer:=0; raised boolean;
+ ta uuid:=gen_random_uuid(); tb uuid:=gen_random_uuid(); sa uuid:=gen_random_uuid(); sb uuid:=gen_random_uuid();
+ oa uuid:=gen_random_uuid(); ob uuid:=gen_random_uuid(); team uuid:=gen_random_uuid(); rb uuid:=gen_random_uuid();
+ ra uuid:=gen_random_uuid(); cu uuid:=gen_random_uuid(); ow uuid:=gen_random_uuid();
+ fa bigint; fb bigint; ride bigint; ids bigint[];
 begin
  -- backfill counts (before any test rows exist)
  select count(*) into n from public.role_grants where kind='merchant';
@@ -88,6 +92,103 @@ begin
  exception when others then raised:=true; end;
  perform set_config('role','postgres',true);
  if not raised then raise exception 'grants rls: direct insert allowed'; end if;
+ checks:=checks+1;
+
+ -- helpers fixture: tambons A/B, shop a (pin 13.00,100.00) in A, shop b (no pin) in B, paid pending food orders, pending ride in A
+ insert into public.tambons(id,name,slug) values(ta,'QA grants A','qa-grants-a-'||ta),(tb,'QA grants B','qa-grants-b-'||tb);
+ insert into auth.users(id,email,raw_app_meta_data,raw_user_meta_data)
+ select x,'role-grants-'||x||'@qa.invalid','{}','{}' from unnest(array[oa,ob,team,rb,ra,cu,ow]) x;
+ insert into public.profiles(id,full_name,role,approved,is_test,tambon_id) values
+  (oa,'QA shop A','customer',true,true,ta),(ob,'QA shop B','customer',true,true,tb),(team,'QA team','customer',true,true,ta),
+  (rb,'QA rider B','customer',true,true,tb),(ra,'QA rider A','customer',true,true,ta),(cu,'QA customer','customer',true,true,ta),
+  (ow,'QA owner','customer',true,true,ta);
+ insert into public.role_grants(profile_id,kind,status) values
+  (oa,'merchant','approved'),(ob,'merchant','approved'),(team,'staff','approved'),
+  (rb,'driver','approved'),(ra,'driver','approved'),(ow,'owner','approved');
+ insert into public.merchants(id,profile_id,tambon_id,name,is_test,lat,lng) values(sa,oa,ta,'QA shop a',true,13.00,100.00);
+ insert into public.merchants(id,profile_id,tambon_id,name,is_test) values(sb,ob,tb,'QA shop b',true);
+ insert into public.orders(type,status,tambon_id,customer_id,merchant_id,is_test,customer_paid_at) values('food','pending',ta,cu,sa,true,now()) returning id into fa;
+ insert into public.orders(type,status,tambon_id,customer_id,merchant_id,is_test,customer_paid_at) values('food','pending',tb,cu,sb,true,now()) returning id into fb;
+ insert into public.orders(type,status,tambon_id,customer_id,is_test) values('ride','pending',ta,cu,true) returning id into ride;
+ ids:=array[fa,fb,ride];
+
+ -- team sees all (through RLS)
+ perform set_config('request.jwt.claims',jsonb_build_object('sub',team,'role','authenticated')::text,true);
+ perform set_config('role','authenticated',true);
+ select count(*) into n from public.orders where id=any(ids);
+ if n<>3 then raise exception 'team sees all: orders %',n; end if;
+ select count(*) into n from public.profiles where id in (oa,ob);
+ if n<>2 then raise exception 'team sees all: profiles %',n; end if;
+ perform set_config('role','postgres',true);
+ checks:=checks+1;
+
+ -- shop isolation
+ perform set_config('request.jwt.claims',jsonb_build_object('sub',oa,'role','authenticated')::text,true);
+ perform set_config('role','authenticated',true);
+ select count(*) into n from public.orders where merchant_id=sb;
+ if n<>0 then raise exception 'shop isolation: sees % orders of shop b',n; end if;
+ select count(*) into n from public.orders where merchant_id=sa;
+ if n<>1 then raise exception 'shop isolation: own orders %',n; end if;
+ perform set_config('role','postgres',true);
+ checks:=checks+1;
+
+ -- rider near: rider B (tambon B) 1 km from shop a sees it; 33 km away does not
+ insert into public.drivers(profile_id,lat,lng,location_updated_at) values(rb,13.01,100.00,now()-interval '1 minute');
+ perform set_config('request.jwt.claims',jsonb_build_object('sub',rb,'role','authenticated')::text,true);
+ perform set_config('role','authenticated',true);
+ select count(*) into n from public.orders where id=fa;
+ if n<>1 then raise exception 'rider near: near rider does not see shop a order'; end if;
+ perform set_config('role','postgres',true);
+ update public.drivers set lat=13.30 where profile_id=rb;
+ perform set_config('role','authenticated',true);
+ select count(*) into n from public.orders where id=fa;
+ if n<>0 then raise exception 'rider near: far rider sees shop a order'; end if;
+ perform set_config('role','postgres',true);
+ checks:=checks+1;
+
+ -- rider stale falls back to tambon: 9 h old position (right next to shop a) -> tambon B jobs only
+ update public.drivers set lat=13.01, location_updated_at=now()-interval '9 hours' where profile_id=rb;
+ perform set_config('role','authenticated',true);
+ select count(*) into n from public.orders where id=fb;
+ if n<>1 then raise exception 'rider stale: does not see tambon B job'; end if;
+ select count(*) into n from public.orders where id=fa;
+ if n<>0 then raise exception 'rider stale: sees shop a order'; end if;
+ perform set_config('role','postgres',true);
+ checks:=checks+1;
+
+ -- ride by tambon: rider A (no location) sees the ride in tambon A; rider B (fresh location) does not
+ perform set_config('request.jwt.claims',jsonb_build_object('sub',ra,'role','authenticated')::text,true);
+ perform set_config('role','authenticated',true);
+ select count(*) into n from public.orders where id=ride;
+ if n<>1 then raise exception 'ride by tambon: rider A does not see ride'; end if;
+ perform set_config('role','postgres',true);
+ update public.drivers set location_updated_at=now() where profile_id=rb;
+ perform set_config('request.jwt.claims',jsonb_build_object('sub',rb,'role','authenticated')::text,true);
+ perform set_config('role','authenticated',true);
+ select count(*) into n from public.orders where id=ride;
+ if n<>0 then raise exception 'ride by tambon: rider B sees ride'; end if;
+ perform set_config('role','postgres',true);
+ checks:=checks+1;
+
+ -- rider suspended: no pending jobs, can still order for themselves
+ update public.role_grants set status='suspended' where profile_id=rb and kind='driver';
+ perform set_config('role','authenticated',true);
+ select count(*) into n from public.orders where id=any(ids);
+ if n<>0 then raise exception 'rider suspended: sees % jobs',n; end if;
+ insert into public.orders(type,status,tambon_id,customer_id,is_test) values('ride','pending',ta,rb,true);
+ select count(*) into n from public.orders where customer_id=rb;
+ if n<>1 then raise exception 'rider suspended: own order not visible'; end if;
+ perform set_config('role','postgres',true);
+ checks:=checks+1;
+
+ -- owner only: staff is not owner; owner is superadmin
+ perform set_config('request.jwt.claims',jsonb_build_object('sub',team,'role','authenticated')::text,true);
+ perform set_config('role','authenticated',true);
+ if public.cashbook_can_access('delivery',null) then raise exception 'owner only: staff reaches delivery cashbook'; end if;
+ if public.is_superadmin() then raise exception 'owner only: staff is superadmin'; end if;
+ perform set_config('request.jwt.claims',jsonb_build_object('sub',ow,'role','authenticated')::text,true);
+ if not public.is_superadmin() then raise exception 'owner only: owner is not superadmin'; end if;
+ perform set_config('role','postgres',true);
  checks:=checks+1;
 
  raise notice 'role_grants: % checks passed',checks;
