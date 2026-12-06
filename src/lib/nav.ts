@@ -21,7 +21,7 @@ const teamMore: NavItem[] = [
 ];
 
 const NAV: Record<UserRole, { main: NavItem[]; more: NavItem[] }> = {
-  customer: { main: [{ href: "/customer", label: "สั่ง", icon: Store }, { href: "/customer/orders", label: "ออเดอร์", icon: ClipboardList }, account], more: [] },
+  customer: { main: [{ href: "/delivery", label: "สั่ง", icon: Store }, { href: "/customer/orders", label: "ออเดอร์", icon: ClipboardList }, account], more: [] },
   merchant: { main: [{ href: "/merchant/orders", label: "ออเดอร์เข้า", icon: ClipboardList }, { href: "/merchant", label: "เมนูร้าน", icon: Store }, { href: "/merchant/earnings", label: "รายรับ", icon: Wallet }, account], more: [] },
   driver: { main: [{ href: "/driver", label: "งาน", icon: Bike }, { href: "/driver/earnings", label: "รายรับ", icon: Wallet }, account], more: [] },
   admin: { main: teamMain, more: teamMore },

@@ -19,8 +19,9 @@ for (const api of ["/api/line/webhook", "/api/public/tambons"]) assert.ok(!sourc
 // Moved pages: 308, after the old-address rule; API, LIFF entry points and shop pages never redirect.
 assert.equal(rules[0], rule, "old-address rule stays first");
 assert.ok(rules.some(r => r.source === "/apply-tambon" && r.destination === "/apply" && r.permanent === true && !r.has), "/apply-tambon -> /apply (308)");
+for (const from of ["/liff", "/customer"]) assert.ok(rules.some(r => r.source === from && r.destination === "/delivery" && r.permanent === true && !r.has), `${from} -> /delivery (308)`);
 const moved = rules.filter(r => !r.has).map(r => pathToRegexp(r.source, [], { strict: true, sensitive: false, delimiter: "/" }));
-for (const keep of ["/api/line/webhook", "/liff/tree", "/liff/ref", "/liff/referral", "/liff/entry", "/llp", "/llp/shop/abc", "/t/test", "/apply", "/liff/register", "/llp/register"]) {
+for (const keep of ["/api/line/webhook", "/liff/tree", "/liff/ref", "/liff/referral", "/liff/entry", "/llp", "/llp/shop/abc", "/t/test", "/apply", "/liff/register", "/llp/register", "/customer/orders"]) {
   assert.ok(!moved.some(re => re.test(keep)), `${keep} must not redirect`);
 }
 

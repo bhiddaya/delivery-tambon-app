@@ -59,6 +59,6 @@ test('liff.state can never send people to another website', async () => {
 
 test('without liff.state the root behaves as before', async () => {
   assert.equal(await visit({}), '/delivery');
-  assert.equal(await visit({}, { user: { id: 'u1' }, profile: { id: 'u1', role: 'customer' } }), '/customer');
+  assert.equal(await visit({}, { user: { id: 'u1' }, profile: { id: 'u1', role: 'customer' } }), '/delivery');
   assert.equal(await visit({}, { user: { id: 'u1' }, profile: null }), '/onboarding');
 });

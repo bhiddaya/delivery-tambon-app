@@ -41,7 +41,7 @@ function setup(role='customer',rows=STORED[role]){
  global.fixtureClient={from:t=>{assert.equal(t,'role_grants');return{select:()=>({eq:async(c,v)=>{assert.equal(c,'profile_id');assert.equal(v,'qa-account');return grantError?{data:null,error:grantError}:{data:grantRows,error:null}}})}}};
 }
 // auto: the saved-mode rule without a cookie -> shop > rider > customer; owner/team never picked for them
-for(const [role,target] of [['superadmin','/customer'],['admin','/customer'],['merchant','/merchant/orders'],['driver','/driver'],['customer','/customer']]){
+for(const [role,target] of [['superadmin','/delivery'],['admin','/delivery'],['merchant','/merchant/orders'],['driver','/driver'],['customer','/delivery']]){
  setup(role);await mount('auto');assert.deepEqual(navigations,[target]);assert.equal(host.querySelectorAll('input[type="password"]').length,0);await unmount();
 }
 setup('customer',[GR('merchant','pending')]);await mount('merchant');assert.deepEqual(navigations,['/merchant/orders'],'a pending shop may open its page');await unmount();
@@ -55,9 +55,9 @@ for(const [role,requested,text] of [['customer','merchant','ยังไม่�
  setup(role);await mount(requested);assert.equal(navigations.length,0,role+' pressing '+requested);assert(host.textContent.includes(text));await unmount();
 }
 setup('customer',[GR('merchant','rejected')]);await mount('merchant');assert.equal(navigations.length,0,'rejected shop is not let in');await unmount();
-setup('customer');await mount('merchant');assert(host.querySelector('a[href="/apply?kind=merchant"]'),'apply link opens the in-app form');assert(host.querySelector('a[href="/customer"]'),'link back to own home');await unmount();
+setup('customer');await mount('merchant');assert(host.querySelector('a[href="/apply?kind=merchant"]'),'apply link opens the in-app form');assert(host.querySelector('a[href="/delivery"]'),'link back to own home');await unmount();
 setup('customer');await mount('driver');assert(host.querySelector('a[href="/apply?kind=driver"]'));await unmount();
-setup('customer');await mount('customer');assert.deepEqual(navigations,['/customer']);await unmount();
+setup('customer');await mount('customer');assert.deepEqual(navigations,['/delivery']);await unmount();
 setup('driver');await mount('driver');assert.deepEqual(navigations,['/driver']);await unmount();
 console.log('PASS grants decide where LINE entry goes, without a password form');
 setup('merchant');await mount('admin');assert.equal(navigations.length,0,'a shop without a staff grant never reaches /admin');await unmount();
@@ -112,5 +112,5 @@ global.fixtureCookie=undefined;
 const home=async(cookie,grants)=>{global.fixtureCookie=cookie;server(grants);try{await Home({searchParams:Promise.resolve({})});}catch(e){return e.message;}finally{global.fixtureCookie=undefined;}};
 assert.equal(await home('driver',[GR('merchant'),GR('driver')]),'REDIRECT:/driver');
 assert.equal(await home('team',[GR('merchant')]),'REDIRECT:/merchant/orders');
-assert.equal(await home(undefined,[]),'REDIRECT:/customer');
+assert.equal(await home(undefined,[]),'REDIRECT:/delivery');
 console.log('PASS server guards read role grants and reject revoked, unknown or failed session checks');

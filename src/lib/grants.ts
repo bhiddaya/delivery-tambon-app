@@ -27,9 +27,8 @@ export function modesFor(grants: Grant[]): Mode[] {
   return modes;
 }
 
-// ponytail: customer ยังชี้ /customer จนกว่า 2C ย้ายหน้าแรกลูกค้าเป็น /delivery
 export function modeHome(mode: Mode): string {
-  return { customer: "/customer", merchant: "/merchant/orders", driver: "/driver", team: "/admin" }[mode];
+  return { customer: "/delivery", merchant: "/merchant/orders", driver: "/driver", team: "/admin" }[mode];
 }
 
 /** โหมดที่จำไว้ถ้ายังใช้ได้ ไม่งั้น ร้านค้า > ไรเดอร์ > ลูกค้า (ไม่เลือกทีมงานให้เอง) */
