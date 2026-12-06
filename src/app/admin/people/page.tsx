@@ -113,7 +113,7 @@ export default function AdminPeoplePage() {
         ) : (
           <div className="flex flex-col gap-2">
             {shops.map((m) => {
-              const gaps = merchantGaps(shopView(m));
+              const gaps = m.profile && statusOf(m.profile.id, "merchant") === "rejected" ? ["ไม่ผ่าน"] : merchantGaps(shopView(m));
               const owner = ownerLabel(m.merchant.name, m.profile?.full_name);
               const tel = telHref(m.profile?.phone);
               return (
@@ -160,7 +160,7 @@ export default function AdminPeoplePage() {
       ) : (
         <div className="flex flex-col gap-2">
           {riders.map((d) => {
-            const gaps = driverGaps(riderView(d));
+            const gaps = statusOf(d.profile.id, "driver") === "rejected" ? ["ไม่ผ่าน"] : driverGaps(riderView(d));
             const tel = telHref(d.profile.phone);
             return (
               <Card key={d.profile.id}>

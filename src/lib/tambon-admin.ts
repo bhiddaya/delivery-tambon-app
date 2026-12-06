@@ -58,7 +58,7 @@ export function withJobStatus<P extends { approved: boolean; suspended_at: strin
 
 /** สิ่งที่ร้านยังขาดก่อนรับออเดอร์จริงได้ */
 export function merchantGaps(m: MerchantInfo): string[] {
-  if (m.profile?.suspended_at) return [`ถูกระงับ: ${m.profile.suspended_reason ?? "-"}`];
+  if (m.profile?.suspended_at) return [`ถูกระงับ: ${m.profile.suspended_reason ?? "พักงาน"}`];
   return [
     m.profile && !m.profile.approved ? "รออนุมัติ" : null,
     !m.profile?.line_user_id ? "ยังไม่ผูก LINE (ไม่ได้รับแจ้งออเดอร์)" : null,
@@ -70,7 +70,7 @@ export function merchantGaps(m: MerchantInfo): string[] {
 
 /** สิ่งที่ไรเดอร์ยังขาดก่อนรับงานได้ */
 export function driverGaps(d: DriverInfo): string[] {
-  if (d.profile.suspended_at) return [`ถูกระงับ: ${d.profile.suspended_reason ?? "-"}`];
+  if (d.profile.suspended_at) return [`ถูกระงับ: ${d.profile.suspended_reason ?? "พักงาน"}`];
   return [
     !d.profile.approved ? "รออนุมัติ" : null,
     !d.profile.line_user_id ? "ยังไม่ผูก LINE (ไม่ได้รับแจ้งงานใหม่)" : null,

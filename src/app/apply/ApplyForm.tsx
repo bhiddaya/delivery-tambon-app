@@ -16,6 +16,8 @@ const ERRORS: Record<string, string> = {
   bad_name: "ชื่อร้านต้องยาว 2–100 ตัวอักษร",
   bad_tambon: "เลือกตำบล",
   already_has: "บัญชีนี้มีงานนี้แล้ว",
+  account_suspended: "บัญชีถูกพักใช้งาน ติดต่อทีมงาน",
+  bad_vehicle: "เลือกยานพาหนะ",
 };
 const VEHICLES: VehicleType[] = [...DELIVERY_VEHICLES, ...AGRI_VEHICLES];
 const selectClass = "min-h-12 w-full rounded-xl border border-border bg-surface px-4 text-base text-ink outline-none focus:border-indigo";
@@ -63,7 +65,7 @@ function Form({ kind }: { kind: "merchant" | "driver" }) {
     // สมัครไว้แล้วรอผล/ไม่ผ่าน: เติมของเดิม แก้แล้วส่งใหม่ได้
     if (existing !== "pending" && existing !== "rejected") return;
     if (merchant) {
-      db.from("merchants").select("*").eq("profile_id", profile.id).maybeSingle().then(({ data }) => {
+      db.from("merchants").select("*").eq("profile_id", profile.id).order("created_at").limit(1).maybeSingle().then(({ data }) => {
         if (!data) return;
         setName(data.name); setCategory(data.category ?? ""); setAddress(data.address ?? ""); setTambon(data.tambon_id);
         if (data.lat != null && data.lng != null) setPin({ lat: data.lat, lng: data.lng });

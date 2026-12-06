@@ -11,7 +11,7 @@ import { useSession } from "@/lib/session-context";
 import { TambonApplications } from "./TambonApplications";
 import { AdminTambonPicker, tambonName, useAdminTambon } from "@/components/AdminTambonPicker";
 
-type Applicant = Pick<Tables<"profiles">, "id" | "full_name" | "phone" | "tambon_id" | "is_test">;
+type Applicant = Pick<Tables<"profiles">, "id" | "full_name" | "phone" | "tambon_id" | "is_test" | "suspended_at">;
 type Pending = { id: string; kind: GrantKind; status: GrantStatus; profile_id: string; profile: Applicant; merchant?: Tables<"merchants">; driver?: Tables<"drivers"> };
 
 export default function ApprovalsPage() {
@@ -29,7 +29,7 @@ export default function ApprovalsPage() {
     // role_grants มี 2 FK ไป profiles จึงระบุชื่อ FK ของเจ้าของคำขอ
     const { data } = await supabase
       .from("role_grants")
-      .select("id, kind, status, profile_id, profiles!role_grants_profile_id_fkey(id, full_name, phone, tambon_id, is_test)")
+      .select("id, kind, status, profile_id, profiles!role_grants_profile_id_fkey(id, full_name, phone, tambon_id, is_test, suspended_at)")
       .eq("status", "pending")
       .in("kind", ["merchant", "driver"]);
     // บัญชีทดสอบไม่ต้องให้ตัวแทนอนุมัติ
@@ -64,7 +64,7 @@ export default function ApprovalsPage() {
           {shownDrivers.map((g) => (
             <li key={g.id} data-grant={g.id}>
               <Card>
-                <div className="font-head font-semibold text-sm">{g.profile.full_name}</div>
+                <div className="font-head font-semibold text-sm">{g.profile.full_name}{g.profile.suspended_at && <span className="ml-2 text-xs text-clay">บัญชีถูกพัก</span>}</div>
                 <div className="text-ink-soft text-xs mb-2">
                   {tambonOf(placeOf(g))} · {g.driver ? VEHICLE_LABEL[g.driver.vehicle_type] : "-"} · ทะเบียน {g.driver?.plate_number ?? "-"} · {g.profile.phone}
                 </div>
@@ -85,7 +85,7 @@ export default function ApprovalsPage() {
             return (
               <li key={g.id} data-grant={g.id}>
                 <Card>
-                  <div className="font-head font-semibold text-sm">{g.merchant?.name ?? "-"}</div>
+                  <div className="font-head font-semibold text-sm">{g.merchant?.name ?? "-"}{g.profile.suspended_at && <span className="ml-2 text-xs text-clay">บัญชีถูกพัก</span>}</div>
                   <div className="text-ink-soft text-xs">
                     {tambonOf(placeOf(g))} · {g.merchant?.category} · เจ้าของ: {g.profile.full_name} · {g.profile.phone}
                   </div>
