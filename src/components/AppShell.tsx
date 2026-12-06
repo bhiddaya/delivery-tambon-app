@@ -15,7 +15,7 @@ import { appDeviceLabel, nameAppDevice } from "@/lib/web-push";
 
 function onlineSubscribe(callback: () => void) { window.addEventListener("online", callback); window.addEventListener("offline", callback); return () => { window.removeEventListener("online", callback); window.removeEventListener("offline", callback); }; }
 
-export default function AppShell({ role, children }: { role: UserRole; children: ReactNode }) {
+export default function AppShell({ role, remember = true, children }: { role: UserRole; remember?: boolean; children: ReactNode }) {
   const { profile, viewAs, grants } = useSession();
   const mode: Mode = role === "admin" || role === "superadmin" ? "team" : role;
   // เจ้าของที่เปิดโหมดร้าน/ไรเดอร์ เห็นเมนูของโหมดนั้น ไม่ใช่เมนูเจ้าของ
@@ -29,10 +29,10 @@ export default function AppShell({ role, children }: { role: UserRole; children:
   useEffect(() => {
     if (!viewAs && profile.full_name) nameAppDevice(appDeviceLabel(MODE_LABEL[mode], profile.full_name));
   }, [viewAs, mode, profile.full_name]);
-  // จำโหมดล่าสุดของเครื่องนี้ (ไม่จำตอนดูแทน เพราะเป็นโหมดของคนอื่น)
+  // จำโหมดล่าสุดของเครื่องนี้ (ไม่จำตอนดูแทน เพราะเป็นโหมดของคนอื่น · หน้าบัญชีไม่ใช่โหมดของตัวเอง จึงไม่จำ)
   useEffect(() => {
-    if (!viewAs) document.cookie = `${MODE_COOKIE}=${mode}; path=/; max-age=31536000; samesite=lax`;
-  }, [viewAs, mode]);
+    if (!viewAs && remember) document.cookie = `${MODE_COOKIE}=${mode}; path=/; max-age=31536000; samesite=lax`;
+  }, [viewAs, remember, mode]);
   useEffect(() => {
     const dialog = menuDialog.current;
     if (menuOpen && dialog && !dialog.open) dialog.showModal();
