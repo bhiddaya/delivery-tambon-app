@@ -11,11 +11,16 @@ const nextConfig: NextConfig = {
       destination: "https://www.borvornthai.com/:path",
       permanent: false,
     },
-    // สมัครเป็นตัวแทนตำบลไป /apply (/liff/register และ /llp/register ยังต้องอยู่ จนกว่าจะย้ายการถามเบอร์ไปตอนสั่งครั้งแรก) (ไฟล์หน้าเดิมยังอยู่ ไม่ลบ)
+    // สมัครเป็นตัวแทนตำบลไป /apply (ไฟล์หน้าเดิมยังอยู่ ไม่ลบ)
     { source: "/apply-tambon", destination: "/apply", permanent: true },
     // หน้าลูกค้าหน้าเดียวคือ /delivery (เฉพาะ path ตรงตัว: /customer/orders ฯลฯ ไม่เด้ง · query ตามไปเอง)
     { source: "/liff", destination: "/delivery", permanent: true },
     { source: "/customer", destination: "/delivery", permanent: true },
+    // หน้าร้านหน้าเดียวคือ /shop/:id (/llp/shop ของ Mini App ไม่เด้ง) · สมัครลูกค้าไป /onboarding เพราะหน้าร้านถามเบอร์ในตะกร้าเอง
+    { source: "/liff/shop/:id", destination: "/shop/:id", permanent: true },
+    { source: "/customer/merchants/:id", destination: "/shop/:id", permanent: true },
+    { source: "/liff/register", destination: "/onboarding", permanent: true },
+    { source: "/llp/register", destination: "/onboarding", permanent: true },
     ];
   },
   async headers() {

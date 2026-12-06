@@ -56,11 +56,12 @@ function setup(overrides = {}) {
       if(name==='customer_food_confirm') { if (!state.tables.orders.some(o=>o.id===321)) state.tables.orders.push({...order,id:321}); if(state.loseConfirm) { state.loseConfirm=false; return {data:null,error:{message:'lost response'}}; } return {data:{ok:true,view:'confirmed',order_id:321},error:null}; }
       return {data:null,error:null};
     },
+    functions: { invoke: () => new Promise(() => {}) }, // Opn QR never answers offline: the card stays on its loading text
     channel() { const channel = { on() { return channel; }, subscribe() {} }; return channel; },
     removeChannel() { return Promise.resolve(); },
     auth: { async signOut() { return { error: null }; }, async getUser() { return { data: { user: global.__deliveryTest.user ?? null } }; } },
   };
-  global.__deliveryTest = { profile, db, shopId: 'shop', pathname: '/customer', noSession: false };
+  global.__deliveryTest = { profile, user: { id: 'user' }, db, shopId: 'shop', pathname: '/customer', noSession: false };
 }
 class Query {
   constructor(table) { this.table = table; this.filters = []; this.singleRow = false; this.operation = 'read'; this.fields = '*'; this.maximum = Infinity; }
@@ -111,15 +112,16 @@ async function value(element, text) {
 (async () => {
   fs.mkdirSync(path.dirname(cache), { recursive: true });
   await esbuild.build({
-    stdin: { contents: `export {default as JobSound} from './src/components/JobSound'; export {default as QuickFoodOrder} from './src/components/QuickFoodOrder'; export {default as RegisterCustomer} from './src/app/liff/register/page'; export {default as OrderHome} from './src/rebuilt/OrderHome'; export {LiffBaseProvider} from './src/lib/liff-base'; export {default as ShopOrdering} from './src/rebuilt/ShopOrdering'; export {default as MerchantWorkspace} from './src/rebuilt/MerchantWorkspace'; export {default as MerchantOrders} from './src/rebuilt/MerchantOrders'; export {default as DriverWorkspace} from './src/rebuilt/DriverWorkspace'; export {default as CustomerOrders} from './src/rebuilt/CustomerOrders'; export {default as AdminOverview} from './src/rebuilt/AdminOverview'; export {default as ServiceRequest} from './src/rebuilt/ServiceRequest'; export {default as AppShell} from './src/components/AppShell'; export {default as AccountPage} from './src/app/account/page'; export {default as Onboarding} from './src/app/onboarding/page'; export {default as ApplyForm} from './src/app/apply/ApplyForm'; export {default as ApprovalsPage} from './src/app/admin/approvals/page'; export {default as PeoplePage} from './src/app/admin/people/page'; export {default as SettingsPage} from './src/app/admin/settings/page'; export * as spot from './src/rebuilt/customer-spot';`, resolveDir: base, loader: 'tsx' },
+    stdin: { contents: `export {default as JobSound} from './src/components/JobSound'; export {default as QuickFoodOrder} from './src/components/QuickFoodOrder'; export {default as RegisterCustomer} from './src/app/liff/register/page'; export {default as OrderHome} from './src/rebuilt/OrderHome'; export {LiffBaseProvider} from './src/lib/liff-base'; export {default as MerchantWorkspace} from './src/rebuilt/MerchantWorkspace'; export {default as MerchantOrders} from './src/rebuilt/MerchantOrders'; export {default as DriverWorkspace} from './src/rebuilt/DriverWorkspace'; export {default as CustomerOrders} from './src/rebuilt/CustomerOrders'; export {default as AdminOverview} from './src/rebuilt/AdminOverview'; export {default as ServiceRequest} from './src/rebuilt/ServiceRequest'; export {default as AppShell} from './src/components/AppShell'; export {default as AccountPage} from './src/app/account/page'; export {default as Onboarding} from './src/app/onboarding/page'; export {default as ApplyForm} from './src/app/apply/ApplyForm'; export {default as ApprovalsPage} from './src/app/admin/approvals/page'; export {default as PeoplePage} from './src/app/admin/people/page'; export {default as SettingsPage} from './src/app/admin/settings/page'; export * as spot from './src/rebuilt/customer-spot';`, resolveDir: base, loader: 'tsx' },
     absWorkingDir: base, bundle: true, platform: 'node', format: 'cjs', outfile: cache, tsconfig: base + '/tsconfig.json', external: ['react', 'react/jsx-runtime'],
     plugins: [{ name: 'offline-only', setup(build) {
-      build.onResolve({ filter: /^@\/lib\/(supabase\/client|session-context|use-line-session)$/ }, args => ({ path: args.path, namespace: 'mock' }));
+      build.onResolve({ filter: /^@\/lib\/(supabase\/client|session-context|use-line-session)$|^@\/components\/LiffProvider$/ }, args => ({ path: args.path, namespace: 'mock' }));
       build.onResolve({ filter: /^next\/(navigation|link|image)$/ }, args => ({ path: args.path, namespace: 'mock' }));
       build.onLoad({ filter: /.*/, namespace: 'mock' }, args => {
         let contents;
         if (args.path.endsWith('supabase/client')) contents = 'export const createClient=()=>globalThis.__deliveryTest.db;';
         else if (args.path.endsWith('session-context')) contents = 'export const useSession=()=>({profile:globalThis.__deliveryTest.profile,email:globalThis.__deliveryTest.email??null,viewAs:globalThis.__deliveryTest.viewAs,grants:globalThis.__deliveryTest.grants??[]}); export const useOptionalSession=()=>globalThis.__deliveryTest.noSession?null:useSession();';
+        else if (args.path.endsWith('LiffProvider')) contents = 'export const useLiff=()=>({status:"ready",isLoggedIn:true,isInClient:Boolean(globalThis.__deliveryTest.inClient),profile:{displayName:"QA"},login(){globalThis.__deliveryTest.liffLogin=true}}); export default function LiffProvider({children}){return children}';
         else if (args.path.endsWith('use-line-session')) contents = 'export const useLineSession=()=>({ready:true,profile:globalThis.__deliveryTest.profile,liff:{status:"ready",isLoggedIn:true,profile:{displayName:"QA"}}});';
         else if (args.path === 'next/navigation') contents = 'export const useParams=()=>({id:globalThis.__deliveryTest.shopId}); export const usePathname=()=>globalThis.__deliveryTest.pathname; export const useSearchParams=()=>new URLSearchParams(globalThis.__deliveryTest.search??""); export const useRouter=()=>({push:(v)=>{globalThis.__deliveryTest.next=v},replace:(v)=>{globalThis.__deliveryTest.next=v},refresh:()=>{}});';
         else if (args.path === 'next/link') contents = 'import React from "react"; export default function Link({children,...props}){return React.createElement("a",props,children)}';
@@ -154,19 +156,6 @@ async function value(element, text) {
   assert(!state.calls.some(c => c.operation !== 'read')); await unmount();
   console.log('PASS closed-area message, customer shortcuts and merchant order workspace with shop scope');
 
-  setup(); await mount(ui.ShopOrdering);
-  assert(host.textContent.includes('ยังไม่ตั้งค่า')); assert(button('ตรวจรายการ').disabled);
-  await click(host.querySelector('[aria-label="เพิ่ม ข้าวผัด ลงรายการ"]'));
-  await click(host.querySelector('[aria-label="เพิ่ม ข้าวผัด"]'));
-  assert(host.textContent.includes('90 บาท'));
-  await value(host.querySelector('textarea'), 'บ้านเลขที่จำลอง 1'); assert(!button('ตรวจรายการ').disabled);
-  await click(button('ตรวจรายการ'));
-  const handoff = host.querySelector('a[href*="line.me"]'); assert(handoff);
-  const message = decodeURIComponent(handoff.href); assert(message.includes('ข้าวผัด × 2')); assert(message.includes('รวมสินค้า 90 บาท')); assert(message.includes('[order:v1 shop=shop'));
-  assert(!state.calls.some(c => c.table === 'orders' && c.operation !== 'read'), 'review must never create an order');
-  await click(button('กลับไปแก้รายการ')); await click(host.querySelector('[aria-label="ลด ข้าวผัด"]')); assert(host.textContent.includes('45 บาท')); await unmount();
-  sessionStorage.clear(); setup({ merchants: [{ ...shop, is_open: false }] }); await mount(ui.ShopOrdering); assert(host.textContent.includes('ร้านปิดรับ')); assert(host.querySelector('[aria-label="เพิ่ม ข้าวผัด ลงรายการ"]').disabled); await unmount();
-  console.log('PASS basket: quantities, current subtotal, missing fee, review, user-controlled LINE handoff, closed shop');
 
   setup({ orders: [{ ...order, status: 'delivered' }] }); await mount(ui.CustomerOrders);
   assert(host.textContent.includes('ไม่มีออเดอร์ในตัวกรองนี้'));
@@ -207,7 +196,31 @@ async function value(element, text) {
   await click(button('สรุปยอดและค่าส่ง · 1 ชิ้น')); assert(host.textContent.includes('รวมชำระ')); assert(host.textContent.includes('65 บาท')); assert(host.textContent.includes('บ้านเดิม'));
   assert(!state.calls.some(c=>c.rpc==='customer_food_confirm'));
   await click(button('ยืนยันสั่งและแสดง QR')); assert(state.calls.some(c=>c.rpc==='customer_food_confirm')); assert(host.textContent.includes('ออเดอร์ #321')); await unmount();
-  sessionStorage.clear(); setup(); global.__deliveryTest.profile=null; await mount(ui.QuickFoodOrder); await addRice(); await click(button('ดูตะกร้า')); await click(button('สรุปยอดและค่าส่ง')); assert(global.__deliveryTest.next.startsWith('/liff/register?next=')); assert(!state.calls.some(c=>c.rpc==='customer_food_review')); await unmount();
+  // no browser user -> login page (not /register)
+  sessionStorage.clear(); setup(); global.__deliveryTest.user=null; await mount(ui.QuickFoodOrder); await settle(); await addRice(); await click(button('ดูตะกร้า')); await click(button('สรุปยอดและค่าส่ง')); assert.equal(global.__deliveryTest.next,'/login?next=%2Fshop%2Fshop'); assert(!state.calls.some(c=>c.rpc==='customer_food_review')); await unmount();
+  // signed in but no profile row -> onboarding
+  sessionStorage.clear(); setup({ profiles: [] }); await mount(ui.QuickFoodOrder); await settle(); await addRice(); await click(button('ดูตะกร้า')); await click(button('สรุปยอดและค่าส่ง')); assert(global.__deliveryTest.next.startsWith('/onboarding?next=')); assert(!state.calls.some(c=>c.rpc==='customer_food_review')); await unmount();
+  // profile without phone: ask in the cart, validate, save before review, never send to /register
+  sessionStorage.clear(); setup({ profiles: [{ ...profile, phone: null, tambon_id: null }] }); await mount(ui.QuickFoodOrder); await settle(); await addRice(); await click(button('ดูตะกร้า'));
+  { const phone=[...host.querySelectorAll('label')].find(l=>l.textContent.includes('เบอร์โทรให้ร้านและไรเดอร์ติดต่อ'))?.querySelector('input[type="tel"]'); assert(phone,'phone field in the cart');
+    await value(phone,'123'); await click(button('สรุปยอดและค่าส่ง')); assert(host.textContent.includes('เบอร์โทรไม่ถูกต้อง')); assert(!state.calls.some(c=>c.table==='profiles'&&c.operation==='update')); assert(!state.calls.some(c=>c.rpc==='customer_food_review'));
+    await value(phone,'081-234-5678'); await click(button('สรุปยอดและค่าส่ง'));
+    const upd=state.calls.findIndex(c=>c.table==='profiles'&&c.operation==='update'), rev=state.calls.findIndex(c=>c.rpc==='customer_food_review');
+    assert(upd>=0&&state.calls[upd].patch.phone==='0812345678'); assert(state.calls[upd].conditions.some(c=>c[0]==='eq'&&c[1]==='id'&&c[2]==='user')); assert(rev>upd,'phone saved before review');
+    assert(!String(global.__deliveryTest.next??'').endsWith('/register')); } await unmount();
+  // line_login_required -> explain, link to /account
+  sessionStorage.clear(); setup(); await mount(ui.QuickFoodOrder); await settle(); await addRice(); await click(button('ดูตะกร้า')); { const rpc=global.__deliveryTest.db.rpc; global.__deliveryTest.db.rpc=async(n,a)=>n==='customer_food_review'?{data:{ok:false,error:'line_login_required'},error:null}:rpc(n,a); }
+  await click(button('สรุปยอดและค่าส่ง')); assert(host.textContent.includes('สั่งได้เมื่อผูก LINE กับบัญชีนี้')); assert(host.querySelector('a[href="/account"]')); await unmount();
+  // back link is /delivery outside /llp
+  sessionStorage.clear(); setup(); await mount(ui.QuickFoodOrder); await settle(); assert(host.querySelector('a[href="/delivery"]')?.textContent.includes('ร้านทั้งหมด')); await unmount();
+  // payment step: slip card by default, Opn QR when the gateway is on
+  for (const [gateway, expected, absent] of [[undefined, 'โอนแล้ว แนบรูปสลิป', 'กำลังสร้าง QR พร้อมเพย์…'], ['opn', 'กำลังสร้าง QR พร้อมเพย์…', 'โอนแล้ว แนบรูปสลิป']]) {
+    if (gateway) process.env.NEXT_PUBLIC_PAYMENT_GATEWAY = gateway; else delete process.env.NEXT_PUBLIC_PAYMENT_GATEWAY;
+    sessionStorage.clear(); setup({ orders: [order], tambons: [{ ...area, settlement_promptpay_id: '0812345678' }] }); sessionStorage.setItem('quick-food:shop', JSON.stringify({ orderId: 123 })); await mount(ui.QuickFoodOrder); await settle();
+    assert(host.textContent.includes('ออเดอร์ #123')); assert(host.textContent.includes(expected), 'payment step for gateway ' + gateway); assert(!host.textContent.includes(absent), 'only one payment step for gateway ' + gateway); await unmount();
+  }
+  delete process.env.NEXT_PUBLIC_PAYMENT_GATEWAY;
+  console.log('PASS shop page session: login/onboarding redirects, phone in cart, LINE-link error, back link, payment step');
   console.log('PASS quick LINE checkout: silent immediate edits, explicit summary, shipping, saved point, explicit confirm and first-customer signup redirect');
 
   sessionStorage.clear(); setup(); await mount(ui.QuickFoodOrder);
@@ -366,15 +379,7 @@ async function value(element, text) {
   localStorage.clear(); localStorage.setItem('bowon.spot', spotJson); setup({ tambons: [area, second], merchants: [nearShops[2]] }); await mount(ui.OrderHome); await settle();
   assert(host.textContent.includes('ยังไม่มีร้านเปิดในระยะ 15 กม.')); assert(button('เลือกตามตำบลแทน')); localStorage.clear(); await unmount();
 
-  localStorage.clear(); sessionStorage.clear(); localStorage.setItem('bowon.spot', spotJson); setup({ tambons: [area, second], merchants: nearShops, menu_items: [{ ...item, merchant_id: 'shop2' }] }); global.__deliveryTest.shopId = 'shop2'; await mount(ui.ShopOrdering); await settle();
-  assert(host.textContent.includes('ร้านตำบลที่สอง'), 'a shop in another tambon opens');
-  assert(!state.calls.some(c => c.table === 'merchants' && (c.conditions ?? []).some(x => x[0] === 'eq' && x[1] === 'tambon_id')), 'shop page no longer filters by the account tambon');
-  assert(state.calls.some(c => c.rpc === 'estimate_delivery_fee' && c.args.p_lat === 13), 'device pin prefilled as the drop-off');
-  await click(host.querySelector('[aria-label="เพิ่ม ข้าวผัด ลงรายการ"]')); assert(host.textContent.includes('ปักตำแหน่งแล้ว'));
-  await value(host.querySelector('textarea'), 'บ้านเลขที่จำลอง 1'); await click(button('ตรวจรายการ'));
-  { const message = decodeURIComponent(host.querySelector('a[href*="line.me"]').href); assert(message.includes('area=second-area'), 'order goes to the shop tambon'); assert(message.includes('lat=13'), 'order carries the pin'); }
-  localStorage.clear(); sessionStorage.clear(); global.__deliveryTest.shopId = 'shop'; await unmount();
-  console.log('PASS nearby shops from every tambon, tambon fallback, and the pin becomes the drop-off');
+  console.log('PASS nearby shops from every tambon and tambon fallback');
   // ---- rider shares location while online (spec 2.1) ----
   { const realSet = global.setInterval, realClear = global.clearInterval; const timers = [], cleared = [];
     global.setInterval = (fn, ms) => { timers.push({ fn, ms }); return timers.length; }; global.clearInterval = id => { cleared.push(id); };
@@ -407,12 +412,6 @@ async function value(element, text) {
     localStorage.setItem('bowon.spot', JSON.stringify({ lat: 13, lng: 100, accuracy: 20, at: Date.now() - 4 * 3600e3 })); check(ui.spot.readSpot() === null, 'a location older than three hours is not used');
     localStorage.setItem('bowon.spot', JSON.stringify({ lat: 13, lng: 100, accuracy: 20 })); check(ui.spot.readSpot() === null, 'a location with no time is not used');
     localStorage.setItem('bowon.spot', JSON.stringify({ lat: 13, lng: 100, accuracy: 20, at: Date.now() - 60e3 })); check(ui.spot.readSpot()?.lat === 13, 'a fresh location is used');
-    // 3b. the newest device location beats a pin kept earlier for this shop
-    localStorage.clear(); sessionStorage.clear(); localStorage.setItem('bowon.spot', fresh);
-    sessionStorage.setItem('shop-cart:shop', JSON.stringify({ basket: {}, address: '', note: '', pin: { lat: 14, lng: 100, accuracy: 20 } }));
-    setup({ tambons: [area, second], merchants: nearShops }); global.__deliveryTest.shopId = 'shop'; await mount(ui.ShopOrdering); await settle();
-    check(state.calls.filter(c => c.rpc === 'estimate_delivery_fee').at(-1)?.args.p_lat === 13, 'the newest location is the drop-off, not an older pin for this shop');
-    sessionStorage.clear(); await unmount();
     // 4. nearby list skips shops in tambons that are not open yet or have paused orders
     { const closed = { ...area, id: 'closed', slug: 'closed-area', name: 'ตำบลยังไม่เปิด', is_active: false }, paused = { ...area, id: 'paused', slug: 'paused-area', name: 'ตำบลพักรับ', intake_blocked: true };
       localStorage.clear(); localStorage.setItem('bowon.spot', fresh);

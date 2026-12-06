@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ShoppingBag } from "lucide-react";
-import ShopOrdering from "@/rebuilt/ShopOrdering";
+import QuickFoodOrder from "@/components/QuickFoodOrder";
 
 export const metadata: Metadata = {
   title: "เมนูร้าน — บวรไทย Delivery",
@@ -9,7 +9,8 @@ export const metadata: Metadata = {
 };
 
 /** หน้าร้านสาธารณะ — ดูเมนู รูป ราคา และใส่ตะกร้าได้โดยไม่ต้องล็อกอิน (ข้อมูลเมนูมาจากสิทธิ์อ่านของ anon ที่ฐานข้อมูล) */
-export default function PublicShopPage() {
+export default async function PublicShopPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
   return (
     <div className="min-h-screen bg-[#fbfaf6] text-[#1c2333]">
       <header className="border-b border-[#e7e9e1] bg-white">
@@ -21,7 +22,7 @@ export default function PublicShopPage() {
           <Link href="/login" className="text-sm font-semibold text-[#2e3e68]">เข้าสู่ระบบ</Link>
         </div>
       </header>
-      <main className="mx-auto max-w-6xl px-5 py-6 sm:px-8"><ShopOrdering /></main>
+      <main className="mx-auto max-w-6xl px-5 py-6 sm:px-8"><QuickFoodOrder key={id} /></main>
     </div>
   );
 }

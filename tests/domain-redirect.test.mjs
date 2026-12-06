@@ -21,12 +21,12 @@ assert.equal(rules[0], rule, "old-address rule stays first");
 assert.ok(rules.some(r => r.source === "/apply-tambon" && r.destination === "/apply" && r.permanent === true && !r.has), "/apply-tambon -> /apply (308)");
 for (const from of ["/liff", "/customer"]) assert.ok(rules.some(r => r.source === from && r.destination === "/delivery" && r.permanent === true && !r.has), `${from} -> /delivery (308)`);
 const moved = rules.filter(r => !r.has).map(r => pathToRegexp(r.source, [], { strict: true, sensitive: false, delimiter: "/" }));
-for (const keep of ["/api/line/webhook", "/liff/tree", "/liff/ref", "/liff/referral", "/liff/entry", "/llp", "/llp/shop/abc", "/t/test", "/apply", "/liff/register", "/llp/register", "/customer/orders"]) {
+for (const keep of ["/api/line/webhook", "/liff/tree", "/liff/ref", "/liff/referral", "/liff/entry", "/llp", "/llp/shop/abc", "/t/test", "/apply", "/customer/orders"]) {
   assert.ok(!moved.some(re => re.test(keep)), `${keep} must not redirect`);
 }
 
-// The LIFF shop flow still sends people without phone/tambon to /register (liff or llp base); no rule may match it (moves in a later PR).
-assert.ok(!rules.some(r => r.destination === "/onboarding"), "nothing redirects to /onboarding yet");
-for (const link of ["/liff/register", "/llp/register"]) assert.ok(!rules.some(r => !r.has && pathToRegexp(r.source, [], { strict: true, sensitive: false, delimiter: "/" }).test(link)), `${link} reaches the register page`);
+// Shop and signup pages moved: LINE links keep working, /llp/shop (Mini App) never redirects.
+for (const [from, to] of [["/liff/shop/:id", "/shop/:id"], ["/customer/merchants/:id", "/shop/:id"], ["/liff/register", "/onboarding"], ["/llp/register", "/onboarding"]]) assert.ok(rules.some(r => r.source === from && r.destination === to && r.permanent === true && !r.has), `${from} -> ${to} (308)`);
+assert.ok(!rules.some(r => r.source.startsWith("/llp/shop")), "no /llp/shop rule");
 
 console.log("PASS old address redirects pages to www.borvornthai.com and leaves /api alone");
