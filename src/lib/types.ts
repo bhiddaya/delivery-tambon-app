@@ -1238,6 +1238,72 @@ export type Database = {
           },
         ]
       }
+      role_grants: {
+        Row: {
+          approved_at: string | null
+          approved_by: string | null
+          created_at: string
+          id: string
+          kind: string
+          profile_id: string
+          reason: string | null
+          status: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          approved_at?: string | null
+          approved_by?: string | null
+          created_at?: string
+          id?: string
+          kind: string
+          profile_id: string
+          reason?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          approved_at?: string | null
+          approved_by?: string | null
+          created_at?: string
+          id?: string
+          kind?: string
+          profile_id?: string
+          reason?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "role_grants_approved_by_fkey"
+            columns: ["approved_by"]
+            isOneToOne: false
+            referencedRelation: "driver_rankings"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "role_grants_approved_by_fkey"
+            columns: ["approved_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "role_grants_profile_id_fkey"
+            columns: ["profile_id"]
+            isOneToOne: false
+            referencedRelation: "driver_rankings"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "role_grants_profile_id_fkey"
+            columns: ["profile_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       settlements: {
         Row: {
           amount: number
@@ -2059,6 +2125,7 @@ export type Database = {
       agent_dashboard_areas: { Args: Record<PropertyKey, never>; Returns: Json }
       agent_dashboard: { Args: { p_tambon_id: string; p_status?: string; p_offset?: number }; Returns: Json }
       admin_send_drill_order: { Args: { p_kind?: string; p_merchant_id?: string; p_tambon_id?: string }; Returns: Json }
+      has_grant: { Args: { p_kind: string }; Returns: boolean }
       push_public_key: { Args: Record<PropertyKey, never>; Returns: string | null }
       push_save_subscription: { Args: { p_endpoint: string; p_p256dh: string; p_auth: string; p_kind: string; p_user_agent?: string }; Returns: undefined }
       push_remove_subscription: { Args: { p_endpoint: string }; Returns: undefined }

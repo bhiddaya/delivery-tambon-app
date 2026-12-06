@@ -1,6 +1,7 @@
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { createClient, isSupabaseConfigured } from "@/lib/supabase/server";
-import { homePathFor } from "@/lib/domain";
+import { loadGrants, MODE_COOKIE, modeHome, pickMode } from "@/lib/grants";
 import { safeNextPath } from "@/lib/next-path";
 
 export default async function Home({ searchParams }: { searchParams: Promise<{ "liff.state"?: string | string[] }> }) {
@@ -21,11 +22,12 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ "
 
   const { data: profile } = await supabase
     .from("profiles")
-    .select("role")
+    .select("id")
     .eq("id", user.id)
     .maybeSingle();
 
   if (!profile) redirect("/onboarding");
 
-  redirect(homePathFor(profile.role));
+  const grants = await loadGrants(supabase, profile.id);
+  redirect(modeHome(pickMode((await cookies()).get(MODE_COOKIE)?.value, grants)));
 }

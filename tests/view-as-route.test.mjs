@@ -45,9 +45,11 @@ function db(tables, user) {
   return { auth: { getUser: async () => ({ data: { user: user ? { id: user } : null } }) }, from: t => query(tables[t] ?? []) };
 }
 const P = (id, role, extra = {}) => ({ id, role, is_test: false, approved: true, suspended_at: null, created_at: id, ...extra });
+const G = (profile_id, kind, status = 'approved') => ({ profile_id, kind, status });
 const base0 = {
+  role_grants: [G('owner', 'owner'), G('staff', 'staff'), G('susp-owner', 'owner', 'suspended')],
   profiles: [
-    P('owner', 'superadmin'), P('customer', 'customer'),
+    P('owner', 'superadmin'), P('customer', 'customer'), P('staff', 'admin'), P('old-super', 'superadmin'),
     P('p-baidee', 'merchant'), P('p-som', 'merchant'), P('p-oy', 'merchant'),
     P('p-flag', 'merchant'), P('p-test', 'merchant', { is_test: true }), P('p-susp', 'merchant', { suspended_at: 'x' }),
     P('r-real', 'driver'), P('r-test', 'driver', { is_test: true }), P('r-susp', 'driver', { suspended_at: 'x' }),
@@ -76,6 +78,9 @@ assert.equal((await call('')).cookies.deleted, 'view_as');
 assert.equal(where(await call('?demo=merchant', { user: null })), '/login', 'needs login');
 assert.equal(where(await call('?demo=merchant', { user: 'customer' })), '/app', 'owner only');
 assert.equal(where(await call('?demo=hack')), '/admin/people');
+assert.equal(where(await call('?demo=merchant', { user: 'staff' })), '/app', 'staff without an owner grant is turned away');
+assert.equal(where(await call('?demo=merchant', { user: 'old-super' })), '/app', 'profiles.role superadmin without an owner grant is turned away');
+assert.equal(where(await call('?demo=merchant', { user: 'susp-owner' })), '/app', 'suspended owner grant does not count');
 
 // first press: straight into the real shop with the latest real order (not a test shop, not test orders)
 let r = await call('?demo=merchant');

@@ -2,13 +2,14 @@ import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { homePathFor } from "@/lib/domain";
 import { VIEW_AS_COOKIE } from "@/lib/auth-guard";
+import { isOwner, loadGrants } from "@/lib/grants";
 
 /**
  * โหมด "ดูแทน" ของส่วนกลาง (อ่านอย่างเดียว)
  * /view-as?id=<profile> → ตั้ง cookie แล้วเปิดหน้าแรกของบทบาทคนนั้น · /view-as เฉย ๆ → ออกจากโหมด
  * /view-as?demo=merchant|driver → ปุ่มเมนู LINE ของเจ้าของ: เปิดร้าน/ไรเดอร์จริงที่ดูล่าสุด (จำไว้ 2 ชม.) ถ้ายังไม่เคยดู → เลือกร้านจริงที่มีออเดอร์จริงล่าสุดให้เลย
  * ไม่ใช้บัญชีทดสอบ เจ้าของต้องการเห็นข้อมูลจริงเหมือนที่ร้านค้า/ไรเดอร์เห็น
- * cookie ใช้ได้เฉพาะบัญชี superadmin (requireRole ตรวจซ้ำทุกหน้า) ตรงนี้ตรวจไว้กันตั้งค้างเปล่า ๆ
+ * cookie ใช้ได้เฉพาะบัญชีที่มี owner grant (requireRole ตรวจซ้ำทุกหน้า) ตรงนี้ตรวจไว้กันตั้งค้างเปล่า ๆ
  */
 type Db = Awaited<ReturnType<typeof createClient>>;
 
@@ -42,8 +43,7 @@ export async function GET(req: NextRequest) {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return back("/login");
-  const { data: me } = await supabase.from("profiles").select("role").eq("id", user.id).maybeSingle();
-  if (me?.role !== "superadmin") return back("/app");
+  if (!isOwner(await loadGrants(supabase, user.id))) return back("/app");
   if (!id) {
     if (demo !== "merchant" && demo !== "driver") return back("/admin/people");
     const list = demo === "driver" ? "/admin/people?tab=riders" : "/admin/people";

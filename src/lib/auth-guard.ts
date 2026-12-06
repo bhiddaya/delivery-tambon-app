@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { createClient, isSupabaseConfigured } from "@/lib/supabase/server";
 import type { UserRole } from "@/lib/domain";
 import type { Tables } from "@/lib/types";
+import { isOwner, loadGrants, modesFor, type Grant, type Mode } from "@/lib/grants";
 
 /**
  * บทบาทที่มี "หลังบ้าน" ของตัวเอง — เงิน ราคาสินค้า การรับงาน การอนุมัติคน
@@ -24,6 +25,7 @@ export async function requireRole(role: UserRole, nextPath?: string): Promise<{
   userId: string;
   email: string | null;
   profile: Tables<"profiles">;
+  grants: Grant[];
   viewAs?: boolean;
 }> {
   // ยังไม่ได้ตั้งค่า — ส่งกลับหน้าแรกที่อธิบายวิธีแก้ไว้แล้ว
@@ -45,28 +47,29 @@ export async function requireRole(role: UserRole, nextPath?: string): Promise<{
   if (!profile) redirect("/onboarding");
 
   // ระวัง: นี่คุมแค่ "เข้าหน้าไหนได้" เท่านั้น สิทธิ์เห็นข้อมูลจริง ๆ ยังคุมด้วย RLS ที่ฐานข้อมูล
+  // สิทธิ์มาจาก role_grants (ไม่อ่าน profile.role / admin_scopes แล้ว)
+  const grants = await loadGrants(supabase, profile.id);
+  const modes = modesFor(grants);
   //
-  // โหมด "ดูแทน" (13 ต.ค. 2569): ส่วนกลางเลือกคนจากหน้า ร้านและไรเดอร์ → cookie view_as
-  // แล้วเปิดหน้าของบทบาทนั้นด้วยโปรไฟล์ของเขา AppShell ปิดทุกปุ่ม (อ่านอย่างเดียว)
-  // ข้อมูลที่เห็นยังคุมด้วย RLS ของส่วนกลางเอง ไม่ได้สวมสิทธิ์ของคนนั้น
-  let viewAs: Tables<"profiles"> | null = null;
-  if (profile.role === "superadmin" && VIEW_AS_ROLES.includes(role)) {
+  // โหมด "ดูแทน" (13 ต.ค. 2569): เจ้าของเลือกคนจากหน้า ร้านและไรเดอร์ → cookie view_as
+  // แล้วเปิดหน้าของโหมดนั้นด้วยโปรไฟล์ของเขา AppShell ปิดทุกปุ่ม (อ่านอย่างเดียว)
+  // ข้อมูลที่เห็นยังคุมด้วย RLS ของเจ้าของเอง ไม่ได้สวมสิทธิ์ของคนนั้น
+  let viewAs: { profile: Tables<"profiles">; grants: Grant[] } | null = null;
+  if (isOwner(grants) && VIEW_AS_ROLES.includes(role)) {
     const id = (await cookies()).get(VIEW_AS_COOKIE)?.value;
     const { data } = id ? await supabase.from("profiles").select("*").eq("id", id).maybeSingle() : { data: null };
-    if (data?.role === role) viewAs = data;
+    if (data) {
+      const theirs = await loadGrants(supabase, data.id); // ทีมงานอ่าน grant ของคนอื่นได้ตาม RLS
+      if (role === "customer" || modesFor(theirs).includes(role as Mode)) viewAs = { profile: data, grants: theirs };
+    }
   }
-  // หน้าทีมงาน (/admin) เปิดเฉพาะเจ้าของ และทีมงานส่วนกลาง = แถว admin_scopes ที่ไม่ผูกตำบล (tambon_id is null)
-  // ตัวแทนตำบล (แถวที่ผูกตำบล) ยกเลิกแล้วตาม decision c4a4fa4c จึงไม่ผ่าน · บทบาท admin อย่างเดียวก็ไม่ผ่าน
-  // ข้อมูลที่เห็นยังคุมด้วย RLS (has_national_scope)
-  let allowed = role === "admin" ? profile.role === "superadmin" : profile.role === role || viewAs !== null;
-  if (!allowed && role === "admin") {
-    const { count } = await supabase
-      .from("admin_scopes")
-      .select("id", { count: "exact", head: true })
-      .eq("profile_id", profile.id)
-      .is("tambon_id", null);
-    allowed = (count ?? 0) > 0;
-  }
+  // หน้าทีมงาน (/admin) = โหมด team (staff หรือ owner อนุมัติ) · ตัวแทนตำบลยกเลิกแล้วตาม decision c4a4fa4c
+  const own =
+    role === "customer" ? true
+    : role === "merchant" || role === "driver" ? modes.includes(role)
+    : role === "admin" ? modes.includes("team")
+    : isOwner(grants);
+  const allowed = own || viewAs !== null;
   // ไม่เด้งเงียบ: บอกเหตุผลที่ /no-access (หน้านั้นใช้ requireSession จึงไม่วน)
   if (!allowed) redirect(`/no-access?need=${role}`);
 
@@ -76,8 +79,8 @@ export async function requireRole(role: UserRole, nextPath?: string): Promise<{
     if (error || validSession !== true) redirect("/no-access?need=login");
   }
 
-  if (viewAs) return { userId: viewAs.id, email: null, profile: viewAs, viewAs: true };
-  return { userId: user.id, email: user.email ?? null, profile };
+  if (viewAs) return { userId: viewAs.profile.id, email: null, profile: viewAs.profile, grants: viewAs.grants, viewAs: true };
+  return { userId: user.id, email: user.email ?? null, profile, grants };
 }
 
 /**
@@ -91,6 +94,7 @@ export async function requireSession(): Promise<{
   userId: string;
   email: string | null;
   profile: Tables<"profiles">;
+  grants: Grant[];
 }> {
   if (!isSupabaseConfigured()) redirect("/");
 
@@ -109,5 +113,5 @@ export async function requireSession(): Promise<{
 
   if (!profile) redirect("/onboarding");
 
-  return { userId: user.id, email: user.email ?? null, profile };
+  return { userId: user.id, email: user.email ?? null, profile, grants: await loadGrants(supabase, profile.id) };
 }

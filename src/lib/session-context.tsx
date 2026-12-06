@@ -2,11 +2,13 @@
 
 import { createContext, useContext, type ReactNode } from "react";
 import type { Tables } from "@/lib/types";
+import type { Grant } from "@/lib/grants";
 
 export type SessionValue = {
   userId: string;
   email: string | null;
   profile: Tables<"profiles">;
+  grants: Grant[];
   /** ส่วนกลางกำลังดูแทนคนนี้ (อ่านอย่างเดียว) */
   viewAs?: boolean;
 };
