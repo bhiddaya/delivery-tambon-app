@@ -11,13 +11,14 @@ import { useLiveData } from "@/rebuilt/use-live-data";
 import { basketLines, type Basket } from "@/rebuilt/order-logic";
 import { DataState, Panel, inputClass, primaryButton, secondaryButton } from "@/rebuilt/primitives";
 import FoodMenuRow from "@/components/FoodMenuRow";
+import { readSpot, saveSpot } from "@/rebuilt/customer-spot";
 import { quickFoodKey } from "@/lib/quick-food-store";
 import { useLiffBase } from "@/lib/liff-base";
 import PaymentStep, { paymentGatewayOn } from "@/components/PaymentStep";
 
 type Quote = { token: string; expires_at: string; items: { id: string; name: string; qty: number; price: number }[]; items_total: number; delivery_fee: number; grand_total: number; point: { lat: number; lng: number; label: string } };
 type Result = { ok: boolean; error?: string; notice?: string; view?: string; quote?: Quote; order_id?: number };
-const errors: Record<string, string> = { need_location: "เลือกจุดส่งครั้งแรกเพื่อคำนวณค่าส่ง", shop_closed: "ร้านปิดแล้ว กรุณาเลือกร้านอื่น", item_unavailable: "บางเมนูหมดแล้ว ตรวจรายการใหม่", intake_blocked: "ตำบลนี้พักรับออเดอร์ชั่วคราว", too_far: "จุดส่งไกลเกินระยะบริการ 30 กม.", shop_no_pin: "ร้านยังไม่ได้ตั้งจุดรับอาหาร กรุณาติดต่อตัวแทน", review_required: "ตรวจยอดอีกครั้งก่อนยืนยัน", account_suspended: "บัญชีถูกพักใช้งาน กรุณาติดต่อตัวแทน", line_login_required: "สั่งได้เมื่อผูก LINE กับบัญชีนี้", registration_required: "กรอกเบอร์โทรให้ร้านและไรเดอร์ติดต่อก่อนสั่ง", cart_changed: "รายการเปลี่ยน กรุณาตรวจใหม่" };
+const errors: Record<string, string> = { need_location: "เลือกจุดส่งครั้งแรกเพื่อคำนวณค่าส่ง", shop_closed: "ร้านปิดแล้ว กรุณาเลือกร้านอื่น", item_unavailable: "บางเมนูหมดแล้ว ตรวจรายการใหม่", intake_blocked: "ตำบลนี้พักรับออเดอร์ชั่วคราว", too_far: "จุดส่งไกลเกินระยะบริการ 30 กม.", shop_no_pin: "ร้านยังไม่ได้ตั้งจุดรับอาหาร กรุณาติดต่อทีมงาน", review_required: "ตรวจยอดอีกครั้งก่อนยืนยัน", account_suspended: "บัญชีถูกพักใช้งาน กรุณาติดต่อทีมงาน", line_login_required: "สั่งได้เมื่อผูก LINE กับบัญชีนี้", registration_required: "กรอกเบอร์โทรให้ร้านและไรเดอร์ติดต่อก่อนสั่ง", cart_changed: "รายการเปลี่ยน กรุณาตรวจใหม่" };
 function stored(key: string): { basket?: Basket; note?: string; orderId?: number; quote?: Quote } {
   try {
     const v = JSON.parse(sessionStorage.getItem(key) ?? "{}");
@@ -44,6 +45,9 @@ export default function QuickFoodOrder() {
   const [cartOpen, setCartOpen] = useState(openCart);
   const [quote, setQuote] = useState<Quote | null>(() => stored(key).quote ?? null);
   const [point, setPoint] = useState<{ lat: number; lng: number; label: string } | null>(null);
+  // ตำแหน่งที่เลือกไว้ในเครื่อง (หน้าแรก) เป็นจุดส่งตั้งต้น · อ่านหลัง mount เพื่อไม่ให้ hydration ไม่ตรง
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- read device storage after mount (hydration-safe)
+  useEffect(() => { const s = readSpot(); if (s) setPoint(p => p ?? { lat: s.lat, lng: s.lng, label: "ตำแหน่งที่เลือกไว้" }); }, []);
   const [address, setAddress] = useState("");
   const [needPoint, setNeedPoint] = useState(false);
   const [phone, setPhone] = useState("");
@@ -76,7 +80,7 @@ export default function QuickFoodOrder() {
     setMessage("");
     if (session.needLogin) { if (base === "/llp") session.liff.login(); else router.push("/login?next=" + encodeURIComponent("/shop/" + id)); return; }
     if (!session.ready) { setMessage(session.error || "รอการตรวจบัญชีสักครู่"); return; }
-    if (!session.profile) { router.push("/onboarding?next=" + encodeURIComponent("/shop/" + id)); return; }
+    if (!session.profile) { router.push("/onboarding?next=" + encodeURIComponent((base === "/llp" ? "/llp" : "") + "/shop/" + id)); return; }
     if (needPhone) {
       const digits = phone.replace(/[-\s]/g, "");
       if (!/^0\d{8,9}$/.test(digits)) { setMessage("เบอร์โทรไม่ถูกต้อง"); phoneRef.current?.focus(); return; }
@@ -110,7 +114,7 @@ export default function QuickFoodOrder() {
   function locate() {
     if (!navigator.geolocation) { setMessage("เครื่องนี้ใช้ตำแหน่งไม่ได้ เปิดผ่าน LINE บนมือถือแล้วลองใหม่"); return; }
     setBusy(true); setQuote(null); setMessage("");
-    navigator.geolocation.getCurrentPosition(p => { setPoint({ lat: p.coords.latitude, lng: p.coords.longitude, label: "ตำแหน่งจัดส่งที่เลือก" }); setNeedPoint(true); setBusy(false); }, () => { setMessage("ยังอ่านตำแหน่งไม่ได้ อนุญาตตำแหน่งให้ LINE แล้วลองใหม่"); setBusy(false); }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
+    navigator.geolocation.getCurrentPosition(p => { setPoint({ lat: p.coords.latitude, lng: p.coords.longitude, label: "ตำแหน่งจัดส่งที่เลือก" }); saveSpot({ lat: p.coords.latitude, lng: p.coords.longitude, accuracy: Number.isFinite(p.coords.accuracy) ? p.coords.accuracy : null }); setNeedPoint(true); setBusy(false); }, () => { setMessage("ยังอ่านตำแหน่งไม่ได้ อนุญาตตำแหน่งให้ LINE แล้วลองใหม่"); setBusy(false); }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
   }
   // ร้านยังไม่ปักหมุดคิดค่าส่งไม่ได้ จึงห้ามใส่ตะกร้าเลย (ร้านปิดเฉย ๆ ยังลองใส่ได้)
   const noPin = Boolean(data?.shop && !data.shop.has_pin);
@@ -130,7 +134,7 @@ export default function QuickFoodOrder() {
       {count > 0 && <p className="mt-3 flex justify-between px-1"><span>รวมค่าสินค้า</span><strong>{money(subtotal)}</strong></p>}
       <Panel className="my-5">{needPhone && <label className="mb-4 block text-sm">เบอร์โทรให้ร้านและไรเดอร์ติดต่อ<input ref={phoneRef} type="tel" inputMode="tel" autoComplete="tel" disabled={busy} className={`${inputClass} mt-2`} value={phone} onChange={e => { setPhone(e.target.value); setQuote(null); }} placeholder="08x-xxx-xxxx" /></label>}<label className="block text-sm">หมายเหตุถึงร้าน (ถ้ามี)<input disabled={busy} className={`${inputClass} mt-2`} maxLength={300} value={note} onChange={e => { setNote(e.target.value); setQuote(null); }} placeholder="เช่น ไม่เผ็ด" /></label>
         {(needPoint || point) && <div className="mt-4"><p className="mb-2 text-sm">{point ? "เลือกตำแหน่งแล้ว" : "เลือกจุดส่งครั้งแรก"}</p><button className={secondaryButton} disabled={busy} onClick={locate}>{point ? "เปลี่ยนตำแหน่ง" : "ใช้ตำแหน่งปัจจุบัน"}</button><label className="mt-3 block text-sm">บ้านเลขที่ / จุดสังเกต<input disabled={busy} maxLength={500} className={`${inputClass} mt-2`} value={address} onChange={e => { setAddress(e.target.value); setQuote(null); }} /></label></div>}
-        {quote && <div className="mt-4 space-y-2 border-t border-border pt-4 text-sm"><h3 className="font-semibold">ตรวจรายการก่อนยืนยัน</h3>{quote.items.map(i => <p key={i.id} className="flex justify-between gap-3"><span>{i.name} × {i.qty}</span><span>{money(Number(i.price) * i.qty)}</span></p>)}<p className="flex justify-between"><span>รวมค่าสินค้า</span><strong>{money(Number(quote.items_total))}</strong></p><p className="flex justify-between"><span>ค่าขนส่ง</span><strong>{money(Number(quote.delivery_fee))}</strong></p><p className="flex justify-between text-base"><span>รวมชำระ</span><strong>{money(Number(quote.grand_total))}</strong></p><p className="py-2 leading-7">ส่งที่: {quote.point.label} <a className="text-indigo underline" target="_blank" rel="noreferrer" href={`https://www.google.com/maps?q=${quote.point.lat},${quote.point.lng}`}>ดูแผนที่</a></p><button className={secondaryButton} disabled={busy} onClick={locate}>เปลี่ยนจุดส่ง</button><p className="text-xs leading-6 text-ink-soft">{llp ? "กดยืนยันเพื่อสร้างออเดอร์และแสดง QR จ่ายเงิน จ่ายแล้วระบบยืนยันให้อัตโนมัติและแจ้งร้านทันที" : "กดยืนยันเพื่อสร้างออเดอร์และแสดง QR จ่ายเงิน ตัวแทนจะตรวจเงินเข้าจริงก่อนเรียกไรเดอร์"}</p><p className="rounded-lg bg-marigold-tint p-2 text-xs font-semibold leading-6">{llp ? "สแกนจ่ายภายใน 15 นาทีหลังยืนยัน ไม่ต้องส่งสลิป ไม่งั้นออเดอร์จะถูกยกเลิกอัตโนมัติ" : "ต้องโอนและส่งสลิปภายใน 15 นาทีหลังยืนยัน ไม่งั้นออเดอร์จะถูกยกเลิกอัตโนมัติ"}</p></div>}
+        {quote && <div className="mt-4 space-y-2 border-t border-border pt-4 text-sm"><h3 className="font-semibold">ตรวจรายการก่อนยืนยัน</h3>{quote.items.map(i => <p key={i.id} className="flex justify-between gap-3"><span>{i.name} × {i.qty}</span><span>{money(Number(i.price) * i.qty)}</span></p>)}<p className="flex justify-between"><span>รวมค่าสินค้า</span><strong>{money(Number(quote.items_total))}</strong></p><p className="flex justify-between"><span>ค่าขนส่ง</span><strong>{money(Number(quote.delivery_fee))}</strong></p><p className="flex justify-between text-base"><span>รวมชำระ</span><strong>{money(Number(quote.grand_total))}</strong></p><p className="py-2 leading-7">ส่งที่: {quote.point.label} <a className="text-indigo underline" target="_blank" rel="noreferrer" href={`https://www.google.com/maps?q=${quote.point.lat},${quote.point.lng}`}>ดูแผนที่</a></p><button className={secondaryButton} disabled={busy} onClick={locate}>เปลี่ยนจุดส่ง</button><p className="text-xs leading-6 text-ink-soft">{llp ? "กดยืนยันเพื่อสร้างออเดอร์และแสดง QR จ่ายเงิน จ่ายแล้วระบบยืนยันให้อัตโนมัติและแจ้งร้านทันที" : "กดยืนยันเพื่อสร้างออเดอร์และแสดง QR จ่ายเงิน ทีมงานจะตรวจเงินเข้าจริงก่อนเรียกไรเดอร์"}</p><p className="rounded-lg bg-marigold-tint p-2 text-xs font-semibold leading-6">{llp ? "สแกนจ่ายภายใน 15 นาทีหลังยืนยัน ไม่ต้องส่งสลิป ไม่งั้นออเดอร์จะถูกยกเลิกอัตโนมัติ" : "ต้องโอนและส่งสลิปภายใน 15 นาทีหลังยืนยัน ไม่งั้นออเดอร์จะถูกยกเลิกอัตโนมัติ"}</p></div>}
         {message && <p role="status" className="mt-4 rounded-xl bg-marigold-tint p-3 text-sm leading-7">{message}{message === errors.line_login_required && <> <Link href="/account" className="font-semibold text-indigo underline">ผูก LINE ที่หน้าบัญชีของฉัน</Link></>}</p>}
         <button className={`${primaryButton} mt-4 w-full`} disabled={!count || busy || closed} onClick={quote ? confirm : review}>{busy ? "กำลังดำเนินการ…" : noPin ? "ยังสั่งไม่ได้ ร้านยังไม่ได้ปักหมุด" : closed ? "ร้านปิดอยู่ · ยังสั่งไม่ได้" : quote ? "ยืนยันสั่งและแสดง QR" : `สรุปยอดและค่าส่ง · ${count} ชิ้น`}</button><p className="mt-3 text-xs leading-6 text-ink-soft">{session.ready ? "ใช้บัญชีเดิมและจุดส่งเดิมได้" : "เข้าสู่ระบบก่อนยืนยันครั้งแรก"}</p>
         {count > 0 && <button type="button" className="mt-1 min-h-11 w-full text-sm text-clay" disabled={busy} onClick={() => { setBasket({}); setQuote(null); setMessage(""); }}>ล้างตะกร้า</button>}

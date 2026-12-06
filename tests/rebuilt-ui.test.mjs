@@ -59,7 +59,7 @@ function setup(overrides = {}) {
     functions: { invoke: () => new Promise(() => {}) }, // Opn QR never answers offline: the card stays on its loading text
     channel() { const channel = { on() { return channel; }, subscribe() {} }; return channel; },
     removeChannel() { return Promise.resolve(); },
-    auth: { async signOut() { return { error: null }; }, async getUser() { return { data: { user: global.__deliveryTest.user ?? null } }; } },
+    auth: { async signOut() { return { error: null }; }, async getUser() { global.__deliveryTest.getUserCalls = (global.__deliveryTest.getUserCalls ?? 0) + 1; return { data: { user: global.__deliveryTest.user ?? null } }; } },
   };
   global.__deliveryTest = { profile, user: { id: 'user' }, db, shopId: 'shop', pathname: '/customer', noSession: false };
 }
@@ -121,8 +121,8 @@ async function value(element, text) {
         let contents;
         if (args.path.endsWith('supabase/client')) contents = 'export const createClient=()=>globalThis.__deliveryTest.db;';
         else if (args.path.endsWith('session-context')) contents = 'export const useSession=()=>({profile:globalThis.__deliveryTest.profile,email:globalThis.__deliveryTest.email??null,viewAs:globalThis.__deliveryTest.viewAs,grants:globalThis.__deliveryTest.grants??[]}); export const useOptionalSession=()=>globalThis.__deliveryTest.noSession?null:useSession();';
-        else if (args.path.endsWith('LiffProvider')) contents = 'export const useLiff=()=>({status:"ready",isLoggedIn:true,isInClient:Boolean(globalThis.__deliveryTest.inClient),profile:{displayName:"QA"},login(){globalThis.__deliveryTest.liffLogin=true}}); export default function LiffProvider({children}){return children}';
-        else if (args.path.endsWith('use-line-session')) contents = 'export const useLineSession=()=>({ready:true,profile:globalThis.__deliveryTest.profile,liff:{status:"ready",isLoggedIn:true,profile:{displayName:"QA"}}});';
+        else if (args.path.endsWith('LiffProvider')) contents = 'const liff=()=>{const t=globalThis.__deliveryTest;return {status:t.liffStatus??"ready",isLoggedIn:t.liffLoggedIn??true,isInClient:Boolean(t.inClient),profile:{displayName:"QA"},login(){t.liffLogin=true},logout(){t.liffLogout=true}}}; export const useLiff=liff; export default function LiffProvider({children}){return children}';
+        else if (args.path.endsWith('use-line-session')) contents = 'import {useLiff} from "@/components/LiffProvider"; export const useLineSession=(enabled=true)=>{const t=globalThis.__deliveryTest;t.lineEnabled=enabled;const liff=useLiff();return {ready:enabled&&liff.status==="ready"&&liff.isLoggedIn,profile:t.profile,error:"",liff}};';
         else if (args.path === 'next/navigation') contents = 'export const useParams=()=>({id:globalThis.__deliveryTest.shopId}); export const usePathname=()=>globalThis.__deliveryTest.pathname; export const useSearchParams=()=>new URLSearchParams(globalThis.__deliveryTest.search??""); export const useRouter=()=>({push:(v)=>{globalThis.__deliveryTest.next=v},replace:(v)=>{globalThis.__deliveryTest.next=v},refresh:()=>{}});';
         else if (args.path === 'next/link') contents = 'import React from "react"; export default function Link({children,...props}){return React.createElement("a",props,children)}';
         else contents = 'import React from "react"; export default function Image({fill,unoptimized,sizes,...props}){return React.createElement("img",props)}';
@@ -213,6 +213,27 @@ async function value(element, text) {
   await click(button('สรุปยอดและค่าส่ง')); assert(host.textContent.includes('สั่งได้เมื่อผูก LINE กับบัญชีนี้')); assert(host.querySelector('a[href="/account"]')); await unmount();
   // back link is /delivery outside /llp
   sessionStorage.clear(); setup(); await mount(ui.QuickFoodOrder); await settle(); assert(host.querySelector('a[href="/delivery"]')?.textContent.includes('ร้านทั้งหมด')); await unmount();
+  // I2: the device spot from the home page is the drop-off; shops of other tambons open too
+  { const goReview = async () => { await mount(ui.QuickFoodOrder); await settle(); await addRice(); await click(button('ดูตะกร้า')); await click(button('สรุปยอดและค่าส่ง')); };
+    sessionStorage.clear(); localStorage.clear(); localStorage.setItem('bowon.spot', JSON.stringify({ lat: 13, lng: 100, accuracy: 20, at: Date.now() })); setup(); await goReview();
+    const rv = state.calls.find(c => c.rpc === 'customer_food_review'); assert(rv, 'reviewed'); assert.equal(rv.args.p_point.lat, 13); assert.equal(rv.args.p_point.label, 'ตำแหน่งที่เลือกไว้'); await unmount(); localStorage.clear();
+    sessionStorage.clear(); setup(); await goReview(); assert.equal(state.calls.find(c => c.rpc === 'customer_food_review').args.p_point, null, 'no spot -> no point sent'); await unmount();
+    sessionStorage.clear(); setup({ merchants: [{ ...shop, id: 'shop2', name: 'ร้านต่างตำบล', tambon_id: 'second' }], menu_items: [{ ...item, id: 'rice2', merchant_id: 'shop2' }] }); global.__deliveryTest.shopId = 'shop2'; await mount(ui.QuickFoodOrder); await settle();
+    assert(host.textContent.includes('ร้านต่างตำบล'), 'a shop from another tambon opens'); await unmount();
+    // I4 · in LINE: the LINE token decides, the browser user is never asked
+    sessionStorage.clear(); setup(); global.__deliveryTest.inClient = true; await goReview();
+    assert(state.calls.some(c => c.rpc === 'customer_food_review'), 'in LINE reaches the review'); assert.equal(global.__deliveryTest.getUserCalls ?? 0, 0, 'auth.getUser never called in LINE'); assert.equal(global.__deliveryTest.lineEnabled, true); await unmount();
+    // /llp outside LINE, not logged in: LIFF login, nothing pushed
+    sessionStorage.clear(); setup(); global.__deliveryTest.liffLoggedIn = false; await mount(ui.LiffBaseProvider, { base: '/llp', children: React.createElement(ui.QuickFoodOrder) }); await settle(); await addRice(); await click(button('ดูตะกร้า')); await click(button('สรุปยอดและค่าส่ง'));
+    assert.equal(global.__deliveryTest.liffLogin, true); assert.equal(global.__deliveryTest.next, undefined, 'nothing pushed'); assert(!state.calls.some(c => c.rpc === 'customer_food_review')); assert.equal(global.__deliveryTest.getUserCalls ?? 0, 0); await unmount();
+    // outside LINE on the web: the LINE exchange is switched off (the hook is mocked, so the flag it receives is the signal)
+    sessionStorage.clear(); setup(); await mount(ui.QuickFoodOrder); await settle(); assert.equal(global.__deliveryTest.lineEnabled, false, 'no LINE token exchange on the web'); await unmount();
+    // LIFF still loading: no push, wait message
+    sessionStorage.clear(); setup(); global.__deliveryTest.inClient = true; global.__deliveryTest.liffStatus = 'loading'; await goReview();
+    assert.equal(global.__deliveryTest.next, undefined, 'nothing pushed while LIFF loads'); assert(host.textContent.includes('รอการตรวจบัญชีสักครู่')); assert(!state.calls.some(c => c.rpc === 'customer_food_review')); await unmount();
+    // llp not-in-client onboarding keeps /llp
+    sessionStorage.clear(); setup({ profiles: [] }); global.__deliveryTest.inClient = true; global.__deliveryTest.profile = null; await mount(ui.LiffBaseProvider, { base: '/llp', children: React.createElement(ui.QuickFoodOrder) }); await settle(); await addRice(); await click(button('ดูตะกร้า')); await click(button('สรุปยอดและค่าส่ง'));
+    assert.equal(global.__deliveryTest.next, '/onboarding?next=' + encodeURIComponent('/llp/shop/shop')); await unmount(); }
   // payment step: slip card by default, Opn QR when the gateway is on
   for (const [gateway, expected, absent] of [[undefined, 'โอนแล้ว แนบรูปสลิป', 'กำลังสร้าง QR พร้อมเพย์…'], ['opn', 'กำลังสร้าง QR พร้อมเพย์…', 'โอนแล้ว แนบรูปสลิป']]) {
     if (gateway) process.env.NEXT_PUBLIC_PAYMENT_GATEWAY = gateway; else delete process.env.NEXT_PUBLIC_PAYMENT_GATEWAY;
@@ -484,7 +505,7 @@ async function value(element, text) {
     await mountDriver(); await settle2(); assert(!button('เปิดพร้อมรับงาน') || button('เปิดพร้อมรับงาน').disabled, 'suspended grant cannot go online'); await unmount();
     // merchant banners
     setup(); global.__deliveryTest.grants = [grant('merchant', 'suspended', { reason: 'ร้องเรียน' })]; await mount(ui.MerchantWorkspace); await settle2(); assert(host.textContent.includes('ร้านถูกพักงาน: ร้องเรียน')); await unmount();
-    setup(); global.__deliveryTest.grants = [grant('merchant', 'pending')]; await mount(ui.MerchantWorkspace); await settle2(); assert(host.textContent.includes('กำลังรอตัวแทนอนุมัติร้าน')); await unmount();
+    setup(); global.__deliveryTest.grants = [grant('merchant', 'pending')]; await mount(ui.MerchantWorkspace); await settle2(); assert(host.textContent.includes('รอทีมงานอนุมัติร้าน')); await unmount();
     // open/close toggle follows the shop grant, not the profile mirror (approved here)
     const toggle = () => button('กดปิดร้าน') ?? button('กดเปิดขาย');
     for (const st of ['pending', 'suspended', 'rejected']) { setup(); global.__deliveryTest.grants = [grant('merchant', st)]; await mount(ui.MerchantWorkspace); await settle2(); assert(toggle().disabled, `toggle disabled for ${st} shop job`); await unmount(); }

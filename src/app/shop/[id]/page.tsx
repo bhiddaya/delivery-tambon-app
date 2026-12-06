@@ -5,7 +5,7 @@ import QuickFoodOrder from "@/components/QuickFoodOrder";
 
 export const metadata: Metadata = {
   title: "เมนูร้าน — บวรไทย Delivery",
-  description: "ดูเมนู รูป และราคาของร้านในตำบล เลือกรายการ แล้วยืนยันผ่าน LINE บวรไทย",
+  description: "ดูเมนู รูป และราคาของร้านในตำบล เลือกรายการ ใส่ตะกร้า แล้วสั่งและจ่ายได้เลย",
 };
 
 /** หน้าร้านสาธารณะ — ดูเมนู รูป ราคา และใส่ตะกร้าได้โดยไม่ต้องล็อกอิน (ข้อมูลเมนูมาจากสิทธิ์อ่านของ anon ที่ฐานข้อมูล) */
@@ -19,7 +19,7 @@ export default async function PublicShopPage({ params }: { params: Promise<{ id:
             <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#2e3e68] text-white"><ShoppingBag size={24} aria-hidden="true" /></span>
             <span><span className="block font-display text-xl text-[#2e3e68]">บวรไทย</span><span className="text-[11px] tracking-widest text-[#5b6478]">DELIVERY • ชุมชนของเรา</span></span>
           </Link>
-          <Link href="/login" className="text-sm font-semibold text-[#2e3e68]">เข้าสู่ระบบ</Link>
+          <Link href="/account" className="text-sm font-semibold text-[#2e3e68]">บัญชีของฉัน</Link>
         </div>
       </header>
       <main className="mx-auto max-w-6xl px-5 py-6 sm:px-8"><QuickFoodOrder key={id} /></main>
