@@ -20,7 +20,6 @@ const nextConfig: NextConfig = {
     { source: "/liff/shop/:id", destination: "/shop/:id", permanent: true },
     { source: "/customer/merchants/:id", destination: "/shop/:id", permanent: true },
     { source: "/liff/register", destination: "/onboarding", permanent: true },
-    { source: "/llp/register", destination: "/onboarding", permanent: true },
     ];
   },
   async headers() {
