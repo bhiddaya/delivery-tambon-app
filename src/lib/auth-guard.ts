@@ -90,7 +90,7 @@ export async function requireRole(role: UserRole, nextPath?: string): Promise<{
  * แยกออกมาแทนที่จะให้ requireRole รับ array เพราะเจตนาต่างกันชัดเจน:
  * อันนั้นคือ "หน้านี้ของบทบาทนี้" อันนี้คือ "หน้านี้ของทุกคน"
  */
-export async function requireSession(): Promise<{
+export async function requireSession(nextPath?: string): Promise<{
   userId: string;
   email: string | null;
   profile: Tables<"profiles">;
@@ -103,7 +103,7 @@ export async function requireSession(): Promise<{
     data: { user },
   } = await supabase.auth.getUser();
 
-  if (!user) redirect("/login");
+  if (!user) redirect(nextPath ? `/login?next=${encodeURIComponent(nextPath)}` : "/login");
 
   const { data: profile } = await supabase
     .from("profiles")
@@ -111,7 +111,7 @@ export async function requireSession(): Promise<{
     .eq("id", user.id)
     .maybeSingle();
 
-  if (!profile) redirect("/onboarding");
+  if (!profile) redirect(nextPath ? `/onboarding?next=${encodeURIComponent(nextPath)}` : "/onboarding");
 
   return { userId: user.id, email: user.email ?? null, profile, grants: await loadGrants(supabase, profile.id) };
 }

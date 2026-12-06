@@ -6,6 +6,7 @@ import JobSound from "@/components/JobSound";
 import { MapPin, Navigation, RefreshCw } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { useSession } from "@/lib/session-context";
+import { grantStatus } from "@/lib/grants";
 import { DRIVER_ACTION_LABEL, TYPE_LABEL, VEHICLE_LABEL, mapsLink, money, type OrderRow } from "@/lib/domain";
 import { bangkokDayStart } from "@/lib/tambon-admin";
 import { riderOrderFilter } from "@/lib/drill";
@@ -18,7 +19,7 @@ import { DataState, EmptyPanel, PageIntro, Panel, StatCard, primaryButton, secon
 export const RIDER_PING_MS = 120_000;
 
 export default function DriverWorkspace() {
-  const { profile, viewAs } = useSession();
+  const { profile, viewAs, grants } = useSession();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [confirmation, setConfirmation] = useState<number | null>(null);
@@ -26,17 +27,17 @@ export default function DriverWorkspace() {
     const db = createClient();
     const [driver, ownProfile, activeOrders, doneOrders, settlements] = await Promise.all([
       db.from("drivers").select("*").eq("profile_id", profile.id).maybeSingle(),
-      db.from("profiles").select("approved,suspended_at").eq("id", profile.id).single(),
+      db.from("profiles").select("suspended_at").eq("id", profile.id).single(),
       db.from("orders").select("*").eq("driver_id", profile.id).in("status", ["accepted", "in_progress"]).order("created_at"),
       db.from("orders").select("*").eq("driver_id", profile.id).eq("status", "delivered").gte("updated_at", new Date(bangkokDayStart(Date.now())).toISOString()).order("updated_at", { ascending: false }).limit(1000),
       db.from("settlements").select("amount").eq("payee_profile_id", profile.id).eq("payee_role", "driver").is("paid_out_at", null),
     ]);
     if (driver.error || ownProfile.error || activeOrders.error || doneOrders.error || settlements.error) throw new Error("driver unavailable");
-    const eligible = ownProfile.data.approved && !ownProfile.data.suspended_at;
+    const eligible = grantStatus(grants, "driver") === "approved" && !ownProfile.data.suspended_at;
     const pending = eligible && driver.data?.is_online ? await db.from("orders").select("*").eq("tambon_id", profile.tambon_id ?? "00000000-0000-0000-0000-000000000000").eq("status", "pending").is("driver_id", null).or(riderOrderFilter(profile.is_test)).order("created_at").limit(50) : { data: [], error: null };
     if (pending.error) throw new Error("pending unavailable");
     return { driver: driver.data, eligible, mine: [...(activeOrders.data ?? []), ...(doneOrders.data ?? [])], pending: (pending.data ?? []).filter(o => !o.required_vehicle_type || o.required_vehicle_type === driver.data?.vehicle_type), settlements: settlements.data ?? [], loaded: Date.now() };
-  }, [profile.id, profile.tambon_id, profile.is_test]);
+  }, [profile.id, profile.tambon_id, profile.is_test, grants]);
   const { data, loading, error, refresh } = useLiveData(loader, "orders,drivers,profiles,settlements");
   const active = data?.mine.filter(o => o.status === "accepted" || o.status === "in_progress") ?? [];
   const today = data?.mine.filter(o => o.status === "delivered" && new Date(o.delivered_at ?? o.updated_at).getTime() >= bangkokDayStart(data.loaded)) ?? [];
@@ -95,7 +96,7 @@ export default function DriverWorkspace() {
     <DataState loading={loading} error={error} retry={refresh} />
     {message && <p role="alert" className="mb-5 rounded-xl bg-marigold-tint p-4 text-sm leading-7">{message}</p>}
     {data && !error && <>
-      {!data.eligible && <Panel className="mb-5 border-marigold"><h2 className="text-lg font-semibold">{profile.suspended_at ? "บัญชีถูกพักการใช้งาน" : "กำลังรอตัวแทนอนุมัติ"}</h2><p className="mt-3 text-sm leading-7 text-ink-soft">ยังรับงานใหม่ไม่ได้ ตรวจข้อมูลสมัครและสอบถามตัวแทนตำบลผ่านหน้าบัญชี</p></Panel>}
+      {!data.eligible && <Panel className="mb-5 border-marigold"><h2 className="text-lg font-semibold">{profile.suspended_at || grantStatus(grants, "driver") === "suspended" ? "บัญชีถูกพักการใช้งาน" : "กำลังรอตัวแทนอนุมัติ"}</h2><p className="mt-3 text-sm leading-7 text-ink-soft">ยังรับงานใหม่ไม่ได้ ตรวจข้อมูลสมัครและสอบถามตัวแทนตำบลผ่านหน้าบัญชี</p></Panel>}
       {!profile.line_user_id && <p className="mb-5 text-sm text-ink-soft">ผูก LINE เพื่อรับแจ้งงานใหม่ <Link href="/account" className="font-semibold text-indigo underline">ไปหน้าบัญชี</Link></p>}
       {data.driver ? <Panel className="mb-6"><div className="flex flex-wrap items-center justify-between gap-4"><div><h2 className="text-lg font-semibold">{VEHICLE_LABEL[data.driver.vehicle_type]}</h2><p className="mt-2 text-sm text-ink-soft">{data.driver.is_online ? "พร้อมรับงานในตำบล" : "พักรับงานอยู่"}</p></div><button aria-pressed={data.driver.is_online} className={data.driver.is_online ? primaryButton : secondaryButton} disabled={busy || !data.eligible} onClick={toggleOnline}>{data.driver.is_online ? "ออนไลน์ · กดพักงาน" : "เปิดพร้อมรับงาน"}</button></div><div className="mt-5 flex flex-wrap items-center gap-3 border-t border-border pt-4"><button className={secondaryButton} disabled={busy || !data.eligible} onClick={locate}><MapPin size={17} aria-hidden="true" />ส่งตำแหน่งปัจจุบัน</button><p className="text-xs leading-6 text-ink-soft">{data.driver.location_updated_at ? `ตำแหน่งล่าสุด ${new Date(data.driver.location_updated_at).toLocaleString("th-TH")}` : "ยังไม่มีตำแหน่ง · กดปุ่มเพื่ออนุญาตและส่งตำแหน่งครั้งนี้"}</p></div></Panel> : <EmptyPanel title="ยังไม่พบข้อมูลยานพาหนะ" text="ตรวจข้อมูลสมัครไรเดอร์ในหน้าบัญชีหรือติดต่อตัวแทนตำบล" />}
       <div className="mb-7 grid gap-4 sm:grid-cols-3"><StatCard label="กำลังจัดส่ง" value={active.length} note="งานของบัญชีนี้" /><StatCard label="ส่งสำเร็จวันนี้" value={today.length} note="นับตามเวลาไทย · สูงสุด 1,000 งานวันนี้" /><StatCard label="ยอดรอโอนจากตำบล" value={money(data.settlements.reduce((n, s) => n + Number(s.amount), 0))} note="จากรายการโอนจริงที่ยังไม่จ่ายออก" /></div>

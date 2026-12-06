@@ -16,4 +16,14 @@ const source = pathToRegexp(rule.source, [], { strict: true, sensitive: false, d
 for (const page of ["/", "/delivery", "/t/test", "/liff/order"]) assert.ok(source.test(page), page);
 for (const api of ["/api/line/webhook", "/api/public/tambons"]) assert.ok(!source.test(api), api);
 
+// Moved pages: 308, after the old-address rule; API, LIFF entry points and shop pages never redirect.
+assert.equal(rules[0], rule, "old-address rule stays first");
+for (const [from, to] of [["/liff/register", "/onboarding"], ["/llp/register", "/onboarding"], ["/apply-tambon", "/apply"]]) {
+  assert.ok(rules.some(r => r.source === from && r.destination === to && r.permanent === true && !r.has), `${from} -> ${to} (308)`);
+}
+const moved = rules.filter(r => !r.has).map(r => pathToRegexp(r.source, [], { strict: true, sensitive: false, delimiter: "/" }));
+for (const keep of ["/api/line/webhook", "/liff/tree", "/liff/ref", "/liff/referral", "/liff/entry", "/llp", "/llp/shop/abc", "/t/test", "/apply"]) {
+  assert.ok(!moved.some(re => re.test(keep)), `${keep} must not redirect`);
+}
+
 console.log("PASS old address redirects pages to www.borvornthai.com and leaves /api alone");

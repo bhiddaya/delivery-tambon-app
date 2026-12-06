@@ -449,6 +449,7 @@ export type Database = {
           lat: number | null
           lng: number | null
           location_updated_at: string | null
+          plate_number: string | null
           profile_id: string
           today_earn: number
           today_jobs: number
@@ -460,6 +461,7 @@ export type Database = {
           lat?: number | null
           lng?: number | null
           location_updated_at?: string | null
+          plate_number?: string | null
           profile_id: string
           today_earn?: number
           today_jobs?: number
@@ -471,6 +473,7 @@ export type Database = {
           lat?: number | null
           lng?: number | null
           location_updated_at?: string | null
+          plate_number?: string | null
           profile_id?: string
           today_earn?: number
           today_jobs?: number
@@ -2126,6 +2129,8 @@ export type Database = {
       agent_dashboard: { Args: { p_tambon_id: string; p_status?: string; p_offset?: number }; Returns: Json }
       admin_send_drill_order: { Args: { p_kind?: string; p_merchant_id?: string; p_tambon_id?: string }; Returns: Json }
       has_grant: { Args: { p_kind: string }; Returns: boolean }
+      start_customer_profile: { Args: { p_full_name?: string; p_phone?: string }; Returns: Json }
+      apply_for_grant: { Args: { p_kind: string; p_details: Json }; Returns: Json }
       push_public_key: { Args: Record<PropertyKey, never>; Returns: string | null }
       push_save_subscription: { Args: { p_endpoint: string; p_p256dh: string; p_auth: string; p_kind: string; p_user_agent?: string }; Returns: undefined }
       push_remove_subscription: { Args: { p_endpoint: string }; Returns: undefined }

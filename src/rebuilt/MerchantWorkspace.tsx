@@ -6,6 +6,7 @@ import ShopHoursCard from "@/components/ShopHoursCard";
 import { ImagePlus, Pencil, Plus, RefreshCw, Store, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { useSession } from "@/lib/session-context";
+import { grantStatus } from "@/lib/grants";
 import { money } from "@/lib/domain";
 import { isHeic, resizeImage } from "@/lib/image";
 import type { Tables, TablesUpdate } from "@/lib/types";
@@ -15,7 +16,9 @@ import { DataState, EmptyPanel, PageIntro, Panel, ProductPhoto, inputClass, prim
 type Draft = { id?: string; name: string; price: string; description: string; photo?: File };
 const photoOk = (file: File) => (["image/jpeg", "image/png", "image/webp"].includes(file.type) || isHeic(file)) && file.size <= 10 * 1024 * 1024;
 export default function MerchantWorkspace() {
-  const { profile } = useSession();
+  const { profile, grants } = useSession();
+  const status = grantStatus(grants, "merchant");
+  const reason = grants.find(g => g.kind === "merchant")?.reason;
   const [busy, setBusy] = useState(false);
   const [errorText, setErrorText] = useState("");
   const [success, setSuccess] = useState("");
@@ -96,7 +99,8 @@ export default function MerchantWorkspace() {
   const visible = data?.menu.filter(m => m.is_hidden === archive) ?? [];
   return <div>
     <PageIntro eyebrow="ร้านของคุณ ในชุมชนของเรา" title="จัดการร้านและเมนู" description="แก้ข้อมูลร้าน เตรียมเมนู เปลี่ยนราคา และแจ้งรายการที่หมดได้จากหน้านี้" action={<button className={secondaryButton} onClick={refresh}><RefreshCw size={16} aria-hidden="true" />อัปเดต</button>} />
-    {!profile.approved && <Panel className="mb-5 border-marigold bg-marigold-tint"><p className="font-semibold">กำลังรอตัวแทนอนุมัติร้าน</p><p className="mt-2 text-sm leading-7">เตรียมข้อมูลร้านและเมนูได้ แต่ยังเปิดรับรายการไม่ได้จนกว่าจะได้รับอนุมัติ</p></Panel>}
+    {status === "suspended" && <Panel className="mb-5 border-clay bg-clay-tint"><p className="font-semibold">ร้านถูกพักงาน: {reason}</p></Panel>}
+    {status === "pending" && <Panel className="mb-5 border-marigold bg-marigold-tint"><p className="font-semibold">กำลังรอตัวแทนอนุมัติร้าน</p><p className="mt-2 text-sm leading-7">เตรียมข้อมูลร้านและเมนูได้ แต่ยังเปิดรับรายการไม่ได้จนกว่าจะได้รับอนุมัติ</p></Panel>}
     {!profile.line_user_id && <p className="mb-5 text-sm leading-7 text-ink-soft">ผูก LINE เพื่อรับแจ้งออเดอร์ใหม่ <Link className="font-semibold text-indigo underline" href="/account">ไปหน้าบัญชี</Link></p>}
     <DataState loading={loading} error={error} retry={refresh} />
     <div aria-live="polite">{errorText && <p role="alert" className="mb-5 rounded-xl bg-clay-tint p-4 text-sm leading-7 text-clay">{errorText}</p>}{success && <p role="status" className="mb-5 rounded-xl bg-jade-tint p-4 text-sm text-jade">{success}</p>}</div>

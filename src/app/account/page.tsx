@@ -12,7 +12,8 @@ import InstallPwa from "@/components/InstallPwa";
 import SignOutButton from "@/components/SignOutButton";
 import ChangePasswordCard from "@/components/ChangePasswordCard";
 import SetPhonePasswordCard from "@/components/SetPhonePasswordCard";
-import { ROLE_LABEL } from "@/lib/domain";
+import { dateStr } from "@/lib/domain";
+import { grantStatus, type Grant, type GrantKind } from "@/lib/grants";
 import { formatPhoneLocal, isPhoneAuthEmail, normalizePhone } from "@/lib/identifier";
 
 /** โดเมนอีเมลแฝงของบัญชีที่เกิดจากปุ่ม LINE — ต้องตรงกับ ALIAS_DOMAIN ใน Edge Function */
@@ -27,8 +28,20 @@ export default function AccountPage() {
   );
 }
 
+/** แถวสิทธิ์ของร้านค้า/ไรเดอร์ ตามสถานะใบสมัคร */
+function Applied({ grants, kind, label, apply }: { grants: Grant[]; kind: GrantKind; label: string; apply: string }) {
+  const g = grants.find((x) => x.kind === kind);
+  const href = `/apply?kind=${kind}`;
+  const link = (text: string) => <Link href={href} className="ml-2 text-indigo underline">{text}</Link>;
+  if (g?.status === "approved") return <li className="py-1.5">✓ {label}</li>;
+  if (g?.status === "pending") return <li className="py-1.5">{`${label}: รออนุมัติ (ส่ง ${dateStr(g.created_at)})`}</li>;
+  if (g?.status === "suspended") return <li className="py-1.5">{`${label}: พักงาน (${g.reason})`}</li>;
+  if (g?.status === "rejected") return <li className="py-1.5">{`${label}: ไม่ผ่าน (${g.reason})`}{link("สมัครใหม่")}</li>;
+  return <li className="py-1.5">{label}:{link(apply)}</li>;
+}
+
 function AccountView() {
-  const { profile, email } = useSession();
+  const { profile, email, grants } = useSession();
   const searchParams = useSearchParams();
 
   // รองรับลิงก์คำแนะนำเก่า ก่อนเปิดให้ LINE เข้าหน้าทำงานตามสิทธิ์
@@ -52,10 +65,6 @@ function AccountView() {
             <dd className="font-head font-semibold">{profile.full_name}</dd>
           </div>
           <div className="flex justify-between py-1.5 border-t border-border">
-            <dt className="text-ink-soft">บทบาท</dt>
-            <dd className="font-head font-semibold">{ROLE_LABEL[profile.role]}{profile.role !== "customer" && !profile.approved ? " · รออนุมัติ" : ""}</dd>
-          </div>
-          <div className="flex justify-between py-1.5 border-t border-border">
             <dt className="text-ink-soft">เบอร์โทร</dt>
             <dd className="tabular-nums">
               {normalized ? formatPhoneLocal(normalized) : profile.phone || "—"}
@@ -67,13 +76,18 @@ function AccountView() {
               <dd className="truncate max-w-[60%]">{realEmail}</dd>
             </div>
           )}
-          <div className="flex justify-between py-1.5 border-t border-border">
-            <dt className="text-ink-soft">สถานะ</dt>
-            <dd className="font-head font-semibold">
-              {profile.approved ? "อนุมัติแล้ว" : "รอทีมงานอนุมัติ"}
-            </dd>
-          </div>
         </dl>
+      </Card>
+
+      <Card className="mb-4">
+        <p className="mb-2 font-head font-semibold">สิทธิ์ของฉัน</p>
+        <ul className="text-sm">
+          <li className="py-1.5">✓ ลูกค้า</li>
+          <Applied grants={grants} kind="merchant" label="ร้านค้า" apply="สมัครเปิดร้าน" />
+          <Applied grants={grants} kind="driver" label="ไรเดอร์" apply="สมัครเป็นไรเดอร์" />
+          {grantStatus(grants, "staff") === "approved" && <li className="py-1.5">✓ ทีมงาน</li>}
+          {grantStatus(grants, "owner") === "approved" && <li className="py-1.5">✓ เจ้าของ</li>}
+        </ul>
       </Card>
 
       {(profile.role === "driver" || profile.role === "merchant") && (

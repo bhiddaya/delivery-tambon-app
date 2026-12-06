@@ -10,7 +10,12 @@ const nextConfig: NextConfig = {
       has: [{ type: "host", value: "delivery-tambon-app-v3.vercel.app" }],
       destination: "https://www.borvornthai.com/:path",
       permanent: false,
-    }];
+    },
+    // สมัครทางเดียว: หน้าสมัครเก่าไป /onboarding, สมัครเป็นตัวแทนตำบลไป /apply (ไฟล์หน้าเดิมยังอยู่ ไม่ลบ)
+    { source: "/liff/register", destination: "/onboarding", permanent: true },
+    { source: "/llp/register", destination: "/onboarding", permanent: true },
+    { source: "/apply-tambon", destination: "/apply", permanent: true },
+    ];
   },
   async headers() {
     return [{
