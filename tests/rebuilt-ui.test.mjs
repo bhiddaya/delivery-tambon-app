@@ -104,7 +104,7 @@ async function value(element, text) {
       build.onLoad({ filter: /.*/, namespace: 'mock' }, args => {
         let contents;
         if (args.path.endsWith('supabase/client')) contents = 'export const createClient=()=>globalThis.__deliveryTest.db;';
-        else if (args.path.endsWith('session-context')) contents = 'export const useSession=()=>({profile:globalThis.__deliveryTest.profile,email:globalThis.__deliveryTest.email??null,viewAs:globalThis.__deliveryTest.viewAs}); export const useOptionalSession=useSession;';
+        else if (args.path.endsWith('session-context')) contents = 'export const useSession=()=>({profile:globalThis.__deliveryTest.profile,email:globalThis.__deliveryTest.email??null,viewAs:globalThis.__deliveryTest.viewAs,grants:globalThis.__deliveryTest.grants??[]}); export const useOptionalSession=useSession;';
         else if (args.path.endsWith('use-line-session')) contents = 'export const useLineSession=()=>({ready:true,profile:globalThis.__deliveryTest.profile,liff:{status:"ready",isLoggedIn:true,profile:{displayName:"QA"}}});';
         else if (args.path === 'next/navigation') contents = 'export const useParams=()=>({id:globalThis.__deliveryTest.shopId}); export const usePathname=()=>globalThis.__deliveryTest.pathname; export const useSearchParams=()=>new URLSearchParams(); export const useRouter=()=>({push:(v)=>{globalThis.__deliveryTest.next=v},replace:(v)=>{globalThis.__deliveryTest.next=v},refresh:()=>{}});';
         else if (args.path === 'next/link') contents = 'import React from "react"; export default function Link({children,...props}){return React.createElement("a",props,children)}';
@@ -284,6 +284,20 @@ async function value(element, text) {
   setup(); global.__deliveryTest.profile = { ...profile, role: 'customer', line_user_id: 'U-qa' }; global.__deliveryTest.email = 'qa-account@line.invalid'; await mount(ui.AccountPage); { const heads = [...host.querySelectorAll('p')].map(p => p.textContent.trim()); assert(heads.includes('ตั้งเบอร์และรหัสผ่าน'), 'LINE-only customer gets the phone backup card'); assert(!heads.includes('รหัสผ่าน'), 'no change-password card without a password'); } global.__deliveryTest.email = undefined; await unmount();
   setup(); await mount(ui.AppShell, { role: 'customer', children: null }); { const nav = host.querySelector('nav[aria-label="เมนูมือถือ"]'); assert.equal(nav.querySelectorAll('a').length, 3); assert(!nav.querySelector('button'), 'customer has no more button'); assert(!host.querySelector('a[href="/account/cashbook"]')); } await unmount();
   setup(); global.__deliveryTest.profile = { ...profile, role: 'admin' }; await mount(ui.AppShell, { role: 'admin', children: null }); { const nav = host.querySelector('nav[aria-label="เมนูมือถือ"]'); assert.deepEqual([...nav.querySelectorAll('a')].map(a => a.getAttribute('href')), ['/admin', '/admin/orders', '/admin/people']); assert(nav.querySelector('button').textContent.includes('เพิ่มเติม')); assert(!host.querySelector('a[href="/admin/workspace"]')); assert(!host.querySelector('a[href="/admin/accounts"]')); assert(host.textContent.includes('ทีมงาน')); } await unmount();
+  // ---- mode switch (บัญชีเดียวหลายงาน) ----
+  {
+    const g = (kind, status) => ({ id: kind, kind, status, reason: null, created_at: '2026-01-01', approved_at: null });
+    const clearCookie = () => { document.cookie = 'bowon_mode=; path=/; max-age=0'; };
+    clearCookie(); setup(); global.__deliveryTest.grants = []; await mount(ui.AppShell, { role: 'customer', children: null }); assert(!host.querySelector('[aria-label="สลับโหมด"]'), 'single mode hides switch'); await unmount();
+    clearCookie(); setup(); global.__deliveryTest.grants = [g('merchant', 'approved'), g('driver', 'pending')]; await mount(ui.AppShell, { role: 'customer', children: null });
+    { const sw = host.querySelector('[aria-label="สลับโหมด"]'); assert(sw, 'switch shown'); assert(sw.textContent.includes('ลูกค้า ▾')); await click(sw);
+      const link = h => host.querySelector(`[role="menu"] a[href="${h}"]`);
+      assert.equal(link('/customer').textContent.trim(), 'ลูกค้า'); assert.equal(link('/merchant/orders').textContent.trim(), 'ร้านของฉัน (ร้านจำลอง)'); assert.equal(link('/driver').textContent.trim(), 'งานไรเดอร์ · รออนุมัติ'); assert(!link('/admin'), 'no team entry without staff/owner'); } await unmount();
+    clearCookie(); setup(); global.__deliveryTest.grants = [g('driver', 'approved')]; global.__deliveryTest.profile = { ...profile, role: 'driver' }; await mount(ui.AppShell, { role: 'driver', children: null }); assert(document.cookie.includes('bowon_mode=driver'), 'mode remembered'); await unmount();
+    clearCookie(); setup(); global.__deliveryTest.grants = [g('owner', 'approved'), g('merchant', 'approved')]; await mount(ui.AppShell, { role: 'merchant', children: null });
+    { const nav = host.querySelector('nav[aria-label="เมนูมือถือ"]'); assert.deepEqual([...nav.querySelectorAll('a')].map(a => a.getAttribute('href')), ['/merchant/orders', '/merchant', '/merchant/earnings', '/account']); assert(!host.querySelector('a[href^="/admin"]:not([role="menuitem"])'), 'owner in shop mode sees no admin menu'); } await unmount();
+    clearCookie(); setup(); global.__deliveryTest.grants = [g('driver', 'approved')]; global.__deliveryTest.viewAs = true; await mount(ui.AppShell, { role: 'driver', children: null }); assert(!document.cookie.includes('bowon_mode'), 'view-as writes no cookie'); await unmount(); delete global.__deliveryTest.viewAs;
+  }
   console.log('PASS retry, admin setup warning, service request review and mobile menu controls');
 
   // ---- location first (spec 2.1): nearby shops from every tambon; the pin becomes the drop-off ----
