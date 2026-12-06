@@ -36,8 +36,6 @@ export default function AdminPeoplePage() {
   }, []);
   const q = selected?.slug ? `?t=${selected.slug}` : "";
   const shops = realShops(data.merchants);
-  const riders = realRiders(data.drivers);
-  const waiting = countWaitingApproval(shops, riders);
   const { profile: me, grants: myGrants } = useSession();
   const isSuper = isOwner(myGrants);
   const [jobs, setJobs] = useState<JobGrant[]>([]);
@@ -49,6 +47,14 @@ export default function AdminPeoplePage() {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- initial data load on mount
     loadJobs();
   }, []);
+  // ไรเดอร์ = ทุกบัญชีที่มีงานไรเดอร์ (role_grants) ไม่ว่า profiles.role จะเป็นอะไร
+  const riders = realRiders(
+    jobs.filter((j) => j.kind === "driver").flatMap((j) => {
+      const profile = data.profiles[j.profile_id];
+      return profile ? [{ profile, driver: data.driverRows.find((d) => d.profile_id === j.profile_id) }] : [];
+    }).sort((a, b) => a.profile.full_name.localeCompare(b.profile.full_name, "th"))
+  );
+  const waiting = countWaitingApproval(shops, riders);
   const reload = () => { data.reload(); loadJobs(); };
   const job = (profileId: string, kind: GrantKind) => {
     const g = jobs.find((j) => j.profile_id === profileId && j.kind === kind);

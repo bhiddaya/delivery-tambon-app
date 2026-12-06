@@ -100,6 +100,7 @@ export function useTambonAdminData(selectedId: string | null) {
       merchants,
       drivers,
       profiles,
+      driverRows,
       merchantById: Object.fromEntries(merchantRows.map((m) => [m.id, m])) as Record<string, Tables<"merchants">>,
     };
   }, [loading, now, load, orders, settlements, merchantRows, driverRows, profiles, menuCounts, inScope]);

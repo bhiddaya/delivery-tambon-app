@@ -490,6 +490,17 @@ async function value(element, text) {
     await click(button('ไรเดอร์ (')); assert(host.textContent.includes('พักทั้งบัญชี'), 'whole-account suspend kept');
     await click(rowButton('gd', 'พักงาน')); await value(row('gd').querySelector('textarea'), 'ไม่มาส่งงาน'); await click(rowButton('gd', 'ยืนยัน')); await settle3();
     assert.equal(decides().length, 1); assert.equal(decides()[0].args.p_grant_id, 'gd'); assert.equal(decides()[0].args.p_status, 'suspended'); assert.equal(decides()[0].args.p_reason, 'ไม่มาส่งงาน'); await unmount();
+    // people page: a shop-mirror account holding both jobs is listed as a rider and only its driver grant changes
+    setup({
+      profiles: [profile, { ...profile, id: 'r2', role: 'merchant', full_name: 'สองงาน', approved: true, rating: 5 }],
+      drivers: [{ profile_id: 'r2', vehicle_type: 'motorcycle', is_online: false }], merchants: [],
+      role_grants: [{ id: 'gm2', kind: 'merchant', status: 'approved', profile_id: 'r2', reason: null }, { id: 'gd2', kind: 'driver', status: 'approved', profile_id: 'r2', reason: null }],
+    });
+    global.__deliveryTest.grants = team; await mount(ui.PeoplePage); await settle3();
+    await click(button('ไรเดอร์ (1)')); assert(host.textContent.includes('สองงาน'), 'dual-job account is on the rider tab');
+    assert(!row('gm2') || !row('gm2').textContent.includes('งานไรเดอร์'), 'shop grant not shown as rider job');
+    await click(rowButton('gd2', 'พักงาน')); await value(row('gd2').querySelector('textarea'), 'ไม่มาส่งงาน'); await click(rowButton('gd2', 'ยืนยัน')); await settle3();
+    assert.deepEqual(decides().map(c => [c.args.p_grant_id, c.args.p_status]), [['gd2', 'suspended']]); await unmount();
     // settings: a superadmin profile without an owner grant gets no owner section
     setup({ tambons: [area] }); global.__deliveryTest.profile = { ...profile, role: 'superadmin' }; global.__deliveryTest.grants = team; await mount(ui.SettingsPage); await settle3();
     assert(button('บันทึกชื่อ') && !button('ปิดบริการ') && !button('เปิดบริการ'), 'no owner buttons without owner grant'); await unmount();
