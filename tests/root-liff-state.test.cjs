@@ -27,7 +27,8 @@ async function visit(searchParams, { user = null, profile = null } = {}) {
           from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: profile }) }) }) }),
         }),
       },
-      '@/lib/domain': { homePathFor: role => `/${role}` },
+      '@/lib/grants': load('src/lib/grants.ts', {}),
+      'next/headers': { cookies: async () => ({ get: () => undefined }) },
       '@/lib/next-path': nextPath,
     })[name],
   }).default;
@@ -47,7 +48,7 @@ test('LIFF link with a path goes to that path instead of the landing page', asyn
 });
 
 test('a signed-in user opening a LIFF link still goes to the LIFF path', async () => {
-  assert.equal(await visit({ 'liff.state': '/liff' }, { user: { id: 'u1' }, profile: { role: 'customer' } }), '/liff');
+  assert.equal(await visit({ 'liff.state': '/liff' }, { user: { id: 'u1' }, profile: { id: 'u1', role: 'customer' } }), '/liff');
 });
 
 test('liff.state can never send people to another website', async () => {
@@ -58,6 +59,6 @@ test('liff.state can never send people to another website', async () => {
 
 test('without liff.state the root behaves as before', async () => {
   assert.equal(await visit({}), '/delivery');
-  assert.equal(await visit({}, { user: { id: 'u1' }, profile: { role: 'customer' } }), '/customer');
+  assert.equal(await visit({}, { user: { id: 'u1' }, profile: { id: 'u1', role: 'customer' } }), '/customer');
   assert.equal(await visit({}, { user: { id: 'u1' }, profile: null }), '/onboarding');
 });
