@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { phoneFromAuthEmail, formatPhoneLocal } from "@/lib/identifier";
-import { nextParam } from "@/lib/next-path";
+import { nextParam, onboardingPath } from "@/lib/next-path";
 import { Button, Card, Field, Input } from "@/components/ui";
 import { AuthFrame } from "@/components/AuthFrame";
 
@@ -43,7 +43,7 @@ export default function OnboardingPage() {
     (async () => {
       const db = createClient();
       const { data: { user } } = await db.auth.getUser();
-      if (!user) { router.replace("/login"); return; }
+      if (!user) { const next = nextParam(); router.replace(next ? `/login?next=${encodeURIComponent(onboardingPath(next))}` : "/login"); return; }
       const { data: existing } = await db.from("profiles").select("id").eq("id", user.id).maybeSingle();
       if (existing) { router.replace(nextParam() ?? "/"); return; }
       // เข้าด้วย LINE: ใช้ชื่อ LINE เริ่มเลย ไม่ถามอะไร (line_user_id ที่เชื่อถือได้อยู่ใน app_metadata เท่านั้น)
@@ -63,7 +63,7 @@ export default function OnboardingPage() {
     setLoading(false);
   }
 
-    return (
+  return (
     <AuthFrame maxWidth="max-w-md">
       <div className="text-center mb-6">
         <h1 className="font-display text-3xl text-indigo">บวรไทย</h1>

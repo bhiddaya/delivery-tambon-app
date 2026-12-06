@@ -443,6 +443,19 @@ async function value(element, text) {
     // merchant banners
     setup(); global.__deliveryTest.grants = [grant('merchant', 'suspended', { reason: 'ร้องเรียน' })]; await mount(ui.MerchantWorkspace); await settle2(); assert(host.textContent.includes('ร้านถูกพักงาน: ร้องเรียน')); await unmount();
     setup(); global.__deliveryTest.grants = [grant('merchant', 'pending')]; await mount(ui.MerchantWorkspace); await settle2(); assert(host.textContent.includes('กำลังรอตัวแทนอนุมัติร้าน')); await unmount();
+    // open/close toggle follows the shop grant, not the profile mirror (approved here)
+    const toggle = () => button('กดปิดร้าน') ?? button('กดเปิดขาย');
+    for (const st of ['pending', 'suspended', 'rejected']) { setup(); global.__deliveryTest.grants = [grant('merchant', st)]; await mount(ui.MerchantWorkspace); await settle2(); assert(toggle().disabled, `toggle disabled for ${st} shop job`); await unmount(); }
+    setup(); global.__deliveryTest.grants = [grant('merchant', 'approved')]; await mount(ui.MerchantWorkspace); await settle2(); assert(!toggle().disabled, 'toggle enabled for approved shop job'); await unmount();
+    setup(); global.__deliveryTest.profile = { ...profile, suspended_at: '2026-12-01T00:00:00Z' }; global.__deliveryTest.grants = [grant('merchant', 'approved')]; await mount(ui.MerchantWorkspace); await settle2(); assert(toggle().disabled, 'toggle disabled when the account is suspended'); await unmount(); global.__deliveryTest.profile = profile;
+    // onboarding keeps next through login
+    dom.window.history.pushState({}, '', '/onboarding?next=%2Fapply%3Fkind%3Dmerchant');
+    setup(); global.__deliveryTest.profile = null; global.__deliveryTest.user = null; await mount(ui.Onboarding); await settle2();
+    assert.equal(global.__deliveryTest.next, '/login?next=' + encodeURIComponent('/onboarding?next=%2Fapply%3Fkind%3Dmerchant'), 'signed-out onboarding goes to login with next'); await unmount();
+    dom.window.history.pushState({}, '', '/onboarding?next=https%3A%2F%2Fevil.invalid');
+    setup(); global.__deliveryTest.profile = null; global.__deliveryTest.user = null; await mount(ui.Onboarding); await settle2();
+    assert.equal(global.__deliveryTest.next, '/login', 'unsafe next is dropped'); await unmount();
+    dom.window.history.pushState({}, '', '/customer'); global.__deliveryTest.user = null;
   }
   console.log('PASS one signup path, shop pin form, rider form and my-permissions card');
 

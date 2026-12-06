@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useLiff } from "@/components/LiffProvider";
 import { signInWithLineIdToken, LineSignInError } from "@/lib/line-login";
-import { nextParam } from "@/lib/next-path";
+import { nextParam, onboardingPath } from "@/lib/next-path";
 
 /**
  * ปุ่ม "เข้าสู่ระบบด้วย LINE"
@@ -49,7 +49,7 @@ export default function LineLoginButton() {
     try {
       const result = await signInWithLineIdToken(idToken);
       // ยังไม่มีโปรไฟล์ = เข้าครั้งแรก ต้องบอกก่อนว่าจะใช้งานแบบไหน
-      window.location.assign(result.hasProfile ? (nextParam() ?? "/") : "/onboarding");
+      window.location.assign(result.hasProfile ? (nextParam() ?? "/") : onboardingPath(nextParam()));
     } catch (err) {
       setError(
         err instanceof LineSignInError ? err.message : "เข้าสู่ระบบด้วย LINE ไม่สำเร็จ"
