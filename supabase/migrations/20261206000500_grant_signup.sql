@@ -601,6 +601,8 @@ $$;
 
 -- apply_for_grant: a signed-in customer asks to run a shop or ride; everything is validated first, then the shop/rider row and a pending grant are written.
 -- Re-sending edits the details; a rejected request goes back to pending with the reason cleared.
+-- The shop is written closed (is_open = false) on insert and on re-send: public pages list every open shop, so an unvetted one
+-- must not show; approval (decide_grant) does not open it, the owner opens it with the usual open/close control.
 create or replace function public.apply_for_grant(p_kind text, p_details jsonb)
 returns jsonb
 language plpgsql security definer set search_path to 'public','pg_temp' as $$
@@ -654,10 +656,10 @@ begin
   if p_kind = 'merchant' then
     select id into v_mid from public.merchants where profile_id = u order by created_at, id limit 1 for update;
     if v_mid is null then
-      insert into public.merchants(profile_id, tambon_id, name, category, address, lat, lng, is_test)
-      values (u, v_tambon, v_name, v_cat, v_addr, v_lat, v_lng, p.is_test);
+      insert into public.merchants(profile_id, tambon_id, name, category, address, lat, lng, is_test, is_open)
+      values (u, v_tambon, v_name, v_cat, v_addr, v_lat, v_lng, p.is_test, false);
     else
-      update public.merchants set tambon_id = v_tambon, name = v_name, category = v_cat, address = v_addr, lat = v_lat, lng = v_lng
+      update public.merchants set tambon_id = v_tambon, name = v_name, category = v_cat, address = v_addr, lat = v_lat, lng = v_lng, is_open = false
        where id = v_mid;
     end if;
   else
@@ -708,7 +710,7 @@ begin
          approved_at = case when p_status = 'approved' then now() else approved_at end
    where id = g.id;
   insert into public.admin_actions(actor_id, target_id, action, note)
-  values (u, g.profile_id, 'grant.' || p_status, g.kind || ': ' || coalesce(p_reason, ''));
+  values (u, g.profile_id, 'grant.' || p_status, g.kind || ': ' || coalesce(left(v_reason, 500), ''));
   return jsonb_build_object('ok', true, 'status', p_status);
 end;
 $$;

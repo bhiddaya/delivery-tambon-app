@@ -464,6 +464,13 @@ begin
  if (select lat from public.merchants where profile_id=m1) is distinct from 13.5::float8 then raise exception 'apply merchant: lat'; end if;
  select * into r from public.profiles where id=m1;
  if r.role<>'merchant' or r.approved or r.phone is distinct from '66899990000' then raise exception 'apply merchant: legacy sync or phone'; end if;
+ checks:=checks+1;
+
+ -- shop closed until approved: a new shop is written closed; a re-send closes an open one again
+ if (select is_open from public.merchants where profile_id=m1) then raise exception 'shop closed until approved: new shop open'; end if;
+ update public.merchants set is_open=true where profile_id=m1;
+ res:=public.apply_for_grant('merchant',details||jsonb_build_object('lat',13.5,'lng',100.5));
+ if res->>'ok' is distinct from 'true' or (select is_open from public.merchants where profile_id=m1) then raise exception 'shop closed until approved: re-send left it open %',res; end if;
  res:=public.apply_for_grant('merchant',details||jsonb_build_object('lat',13.6,'lng',100.5,'name','QA ร้านแก้ชื่อ'));
  if res->>'ok' is distinct from 'true' or (select count(*) from public.merchants where profile_id=m1)<>1
     or (select name from public.merchants where profile_id=m1) is distinct from 'QA ร้านแก้ชื่อ' or (select lat from public.merchants where profile_id=m1) is distinct from 13.6::float8
@@ -511,8 +518,9 @@ begin
  if res->>'ok' is distinct from 'true' or g.status<>'approved' or g.approved_by is distinct from tm or g.approved_at is null then raise exception 'decide rules: approve %',res; end if;
  if not exists (select 1 from public.admin_actions where actor_id=tm and target_id=mq and action='grant.approved' and note='merchant: ') then raise exception 'decide rules: admin_actions'; end if;
  if public.decide_grant(gid,'rejected','เหตุผลดี')->>'error' is distinct from 'bad_transition' then raise exception 'decide rules: approved to rejected'; end if;
- res:=public.decide_grant(gid,'suspended','พักชั่วคราว');
+ res:=public.decide_grant(gid,'suspended','  พักชั่วคราว  ');
  if res->>'ok' is distinct from 'true' or (select status from public.role_grants where id=gid)<>'suspended' or (select reason from public.role_grants where id=gid) is distinct from 'พักชั่วคราว' then raise exception 'decide rules: suspend %',res; end if;
+ if not exists (select 1 from public.admin_actions where actor_id=tm and target_id=mq and action='grant.suspended' and note='merchant: พักชั่วคราว') then raise exception 'decide rules: audit note not trimmed'; end if;
  res:=public.decide_grant(gid,'approved');
  if res->>'ok' is distinct from 'true' or (select reason from public.role_grants where id=gid) is not null then raise exception 'decide rules: unsuspend %',res; end if;
  perform set_config('request.jwt.claims',jsonb_build_object('sub',c2,'role','authenticated')::text,true);
