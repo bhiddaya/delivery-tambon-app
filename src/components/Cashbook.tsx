@@ -3,11 +3,12 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import Link from 'next/link';
 import { createClient } from '@/lib/supabase/client';
 import { useSession } from '@/lib/session-context';
+import { isOwner } from '@/lib/grants';
 import { baht, thaiToday, validAmount, type CashbookReport, type CashbookScope } from '@/lib/cashbook';
 import { Button, Card, Field, Input, Textarea } from '@/components/ui';
 
 export default function Cashbook({scope}: {scope: CashbookScope}) {
-  const {profile}=useSession();
+  const {grants}=useSession();
   const [month,setMonth]=useState(()=>thaiToday().slice(0,7));
   const [page,setPage]=useState(0);
   const [report,setReport]=useState<CashbookReport|null>(null);
@@ -61,7 +62,7 @@ export default function Cashbook({scope}: {scope: CashbookScope}) {
   return <div className="space-y-5">
     <h1 className="font-head text-2xl font-semibold">{scope==='personal'?'บัญชีส่วนตัวของฉัน':'บัญชีรายรับ–รายจ่ายโครงการดิลิเวอรี่'}</h1>
     <p className="text-ink-soft">{scope==='personal'?'ข้อมูลนี้เฉพาะคุณ แม้ผู้ดูแลก็เปิดดูบัญชีส่วนตัวของสมาชิกคนอื่นไม่ได้':'สำหรับส่วนกลางบันทึกรายรับและรายจ่ายของโครงการ'} · หน่วยเงินบาท</p>
-    <div className="flex flex-wrap gap-4 text-indigo"><Link href="/account/cashbook">บัญชีส่วนตัว</Link>{profile.role==='superadmin' && <><Link href="/finance/cashbook">บัญชีโครงการ</Link><Link href="/finance">การเงินตำบล</Link></>}</div>
+    <div className="flex flex-wrap gap-4 text-indigo"><Link href="/account/cashbook">บัญชีส่วนตัว</Link>{isOwner(grants) && <><Link href="/finance/cashbook">บัญชีโครงการ</Link><Link href="/finance">การเงินตำบล</Link></>}</div>
     <Card><p>สมุดนี้บันทึกด้วยผู้ใช้ ยังไม่ดึงออเดอร์หรือรายการโอนมาลงอัตโนมัติ การบันทึกไม่ใช่การโอนเงินหรือยืนยันยอดธนาคาร</p></Card>
     <Card><div className="flex flex-wrap items-end gap-3"><Field label="เดือนรายงาน"><Input type="month" value={month} disabled={busy} onChange={e=>{if(e.target.value){setMonth(e.target.value);setPage(0);}}}/></Field><Button variant="ghost" disabled={loading||busy} onClick={()=>void load()}>โหลดข้อมูลล่าสุด</Button></div>
       {loading?<p role="status">กำลังอ่านบัญชี…</p>:report && <><div className="grid gap-3 sm:grid-cols-3"><div>รายรับ<strong className="block text-xl text-jade">{baht(report.income)}</strong></div><div>รายจ่าย<strong className="block text-xl text-clay">{baht(report.expense)}</strong></div><div>รายรับหักรายจ่าย<strong className="block text-xl">{baht(Number(report.income)-Number(report.expense))}</strong></div></div><p className="mt-3 text-sm text-ink-soft">สรุปทั้งเดือน ไม่รวมรายการยกเลิก · ไม่ใช่ยอดคงเหลือธนาคาร</p></>}

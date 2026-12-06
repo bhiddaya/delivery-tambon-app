@@ -7,14 +7,14 @@ import { Button, Card, Field, Input, PageHeading } from "@/components/ui";
 import type { Tables } from "@/lib/types";
 import MemberPasswordReset from "@/components/MemberPasswordReset";
 import { useSession } from "@/lib/session-context";
+import { isOwner } from "@/lib/grants";
 import { tambonName, useManagedTambons } from "@/components/AdminTambonPicker";
 import { TambonShareCard } from "@/components/TambonShareCard";
 import { TambonAgentsCard } from "@/components/TambonAgentsCard";
 import { AgentShareFields } from "@/components/AgentShareFields";
 
 export default function AdminSettingsPage() {
-  const { profile } = useSession();
-  const isSuperadmin = profile.role === "superadmin";
+  const isSuperadmin = isOwner(useSession().grants);
   const [tambons, setTambons] = useState<Tables<"tambons">[]>([]);
   const [busy, setBusy] = useState(false);
   const [savedId, setSavedId] = useState<string | null>(null);

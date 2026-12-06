@@ -2131,6 +2131,7 @@ export type Database = {
       has_grant: { Args: { p_kind: string }; Returns: boolean }
       start_customer_profile: { Args: { p_full_name?: string; p_phone?: string }; Returns: Json }
       apply_for_grant: { Args: { p_kind: string; p_details: Json }; Returns: Json }
+      decide_grant: { Args: { p_grant_id: string; p_status: string; p_reason?: string }; Returns: Json }
       push_public_key: { Args: Record<PropertyKey, never>; Returns: string | null }
       push_save_subscription: { Args: { p_endpoint: string; p_p256dh: string; p_auth: string; p_kind: string; p_user_agent?: string }; Returns: undefined }
       push_remove_subscription: { Args: { p_endpoint: string }; Returns: undefined }

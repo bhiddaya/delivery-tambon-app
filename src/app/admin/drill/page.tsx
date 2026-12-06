@@ -8,13 +8,14 @@ import { Button, Card, EmptyState, PageHeading } from "@/components/ui";
 import { activeDrillIds, loadPushStatus, sendDrill, sendSoundTest, summarizePushStatus, type DrillArgs, type PushStatusRow } from "@/lib/drill";
 import { createClient } from "@/lib/supabase/client";
 import { useSession } from "@/lib/session-context";
+import { isOwner } from "@/lib/grants";
 import { realShops } from "@/lib/tambon-admin";
 
 /** เจ้าของส่ง "ออเดอร์ซ้อม" ให้ร้าน/ไรเดอร์/ตัวแทนจริงได้ยินเสียงใน PWA (ไม่นับเป็นออเดอร์จริง ไม่มีเงิน ไม่ส่ง LINE) */
 export default function AdminDrillPage() {
   const { tambons, slug, setSlug, selected } = useAdminTambon();
   const data = useTambonAdminData(selected?.id ?? null);
-  const isSuper = useSession().profile.role === "superadmin";
+  const isSuper = isOwner(useSession().grants);
   const [busy, setBusy] = useState("");
   const [message, setMessage] = useState("");
   const shops = realShops(data.merchants);

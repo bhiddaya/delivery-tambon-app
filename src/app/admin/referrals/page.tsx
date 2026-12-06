@@ -4,6 +4,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { Button, Card, Field, Input, PageHeading } from "@/components/ui";
 import { useSession } from "@/lib/session-context";
+import { isOwner } from "@/lib/grants";
 import { useManagedTambons } from "@/components/AdminTambonPicker";
 
 type TambonRow = { tambon_id: string; name: string; orders: number; gp: number; cost: number; net_gp: number; seller_share: number; buyer_share: number; bavorn: number };
@@ -18,8 +19,7 @@ const RATE_FIELDS = [["gp_pct", "ค่า GP % ของค่าสินค�
 
 /** ส่วนแบ่งผู้แนะนำรายเดือน: ส่วนกลางเห็นทุกตำบล ตั้งอัตรา ปิดยอด · ตัวแทนเห็นเฉพาะตำบลที่ดูแล */
 export default function AdminReferralsPage() {
-  const { profile } = useSession();
-  const isSuperadmin = profile.role === "superadmin";
+  const isSuperadmin = isOwner(useSession().grants);
   const tambons = useManagedTambons();
   const [month, setMonth] = useState(() => new Date().toISOString().slice(0, 7));
   const [report, setReport] = useState<Report | null>(null);
