@@ -11,9 +11,7 @@ const nextConfig: NextConfig = {
       destination: "https://www.borvornthai.com/:path",
       permanent: false,
     },
-    // สมัครทางเดียว: หน้าสมัครเก่าไป /onboarding, สมัครเป็นตัวแทนตำบลไป /apply (ไฟล์หน้าเดิมยังอยู่ ไม่ลบ)
-    { source: "/liff/register", destination: "/onboarding", permanent: true },
-    { source: "/llp/register", destination: "/onboarding", permanent: true },
+    // สมัครเป็นตัวแทนตำบลไป /apply (/liff/register และ /llp/register ยังต้องอยู่ จนกว่าจะย้ายการถามเบอร์ไปตอนสั่งครั้งแรก) (ไฟล์หน้าเดิมยังอยู่ ไม่ลบ)
     { source: "/apply-tambon", destination: "/apply", permanent: true },
     ];
   },
