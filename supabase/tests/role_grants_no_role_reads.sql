@@ -14,6 +14,7 @@ select p.proname as function_still_reading_role_or_approved
      'profiles_partner_role_line_only', -- legacy profile trigger
      'profiles_protect_partner',        -- legacy profile trigger
      'profiles_guard_order_flag',       -- guards profiles.can_order_as_customer, which stays until stage 3
+     'profiles_guard_self_insert',      -- live guard 20261205204306: blocks self-insert of staff roles, reads new.role on purpose
      'tambon_admin_grant',              -- tambon agents (kept on purpose)
      'tambon_admin_revoke',
      'customer_chat_add',               -- writes customer_chat_turns.role (who spoke), not profiles.role

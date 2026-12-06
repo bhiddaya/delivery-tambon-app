@@ -592,7 +592,7 @@ begin
   return jsonb_build_object('ok',true,'view','partner','title','เช็กร้าน','text',array_to_string(lines,E'\n'));
 end $function$;
 
--- line_staff_context: level from staff_line_accounts first, then line_staff_level (owner -> superadmin, team -> admin; no tambon_agent); non-global scope is empty; pending approvals from pending merchant/driver grants; agent_names = the team in every tambon; links on https://www.borvornthai.com with /signup -> /login; 'ขอเปิดตำบลใหม่' keeps the live /apply-tambon link until 2B.
+-- line_staff_context: level from staff_line_accounts first, then line_staff_level (owner -> superadmin, team -> admin; no tambon_agent); non-global scope is empty; pending approvals from pending merchant/driver grants; agent_names = the team in every tambon; links on https://www.borvornthai.com with /signup -> /login; 'ขอเปิดตำบลใหม่' keeps the /apply-tambon page until 2B.
 CREATE OR REPLACE FUNCTION public.line_staff_context(p_line_user_id text)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -678,7 +678,7 @@ begin
       'อนุมัติร้าน/ไรเดอร์', 'https://www.borvornthai.com/admin/approvals',
       'ตั้งค่าตำบล', 'https://www.borvornthai.com/admin/settings',
       'ประกาศ/บอร์ดตำบล', 'https://www.borvornthai.com/admin/board',
-      'ขอเปิดตำบลใหม่', 'https://delivery-tambon-app-v3.vercel.app/apply-tambon', -- live link kept in 2A (/apply does not exist yet); 2B changes it to https://www.borvornthai.com/apply
+      'ขอเปิดตำบลใหม่', 'https://www.borvornthai.com/apply-tambon', -- live /apply-tambon page kept in 2A (/apply does not exist yet); 2B changes it to https://www.borvornthai.com/apply
       'สมัครร้านค้า/ไรเดอร์', 'https://www.borvornthai.com/login',
       'หน้าแรกบริการ', 'https://www.borvornthai.com/delivery')
   );
