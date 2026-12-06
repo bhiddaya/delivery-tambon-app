@@ -26,6 +26,7 @@ for (const r of roles) {
   }
 }
 assert.deepEqual(navFor('customer').main.map(i => i.label), ['สั่ง', 'ออเดอร์', 'บัญชี']);
+assert.equal(navFor('customer').main[0].href, '/delivery');
 assert.deepEqual(navFor('merchant').main.map(i => i.href), ['/merchant/orders', '/merchant', '/merchant/earnings', '/account']);
 assert.deepEqual(navFor('driver').main.map(i => i.label), ['งาน', 'รายรับ', 'บัญชี']);
 assert.deepEqual(navFor('admin').main.map(i => i.href), ['/admin', '/admin/orders', '/admin/people']);

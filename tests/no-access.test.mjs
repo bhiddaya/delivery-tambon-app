@@ -28,10 +28,10 @@ for (const applied of [null, 'rejected']) {
 assert.equal(noAccessMessage('merchant', 'customer', 'rejected').action.href, '/apply?kind=merchant');
 // already applied (pending/suspended) -> no apply button, just the plain reason
 assert.equal(noAccessMessage('merchant', 'customer', 'pending').title, 'หน้านี้สำหรับร้านค้า บัญชีนี้ใช้งานเป็นลูกค้า');
-assert.equal(noAccessMessage('merchant', 'customer', 'suspended').action.href, '/customer');
+assert.equal(noAccessMessage('merchant', 'customer', 'suspended').action.href, '/delivery');
 for (const need of ['<b>x', undefined, 'toString', '__proto__']) {
   const m = noAccessMessage(need, 'customer', null);
   assert.equal(m.title, 'เปิดหน้านี้ไม่ได้', `need=${need}`);
-  assert.deepEqual(m.action, { href: '/customer', label: 'ไปหน้าของฉัน' });
+  assert.deepEqual(m.action, { href: '/delivery', label: 'ไปหน้าของฉัน' });
 }
 console.log('PASS no-access: plain reason, one button, typed-in values never shown');

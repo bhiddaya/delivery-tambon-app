@@ -6,9 +6,9 @@ import { createClient } from "@/lib/supabase/client";
 import type { Tables } from "@/lib/types";
 
 /** Always exchange the verified LINE token; a leftover browser session may belong to somebody else. */
-export function useLineSession() {
+export function useLineSession(enabled = true) {
   const liff = useLiff();
-  const token = liff.status === "ready" && liff.isLoggedIn ? liff.getIdToken() : null;
+  const token = enabled && liff.status === "ready" && liff.isLoggedIn ? liff.getIdToken() : null;
   const [state, setState] = useState<{ token: string | null; profile: Tables<"profiles"> | null; ready: boolean; error: string }>({ token: null, profile: null, ready: false, error: "" });
   useEffect(() => {
     if (!token) return;

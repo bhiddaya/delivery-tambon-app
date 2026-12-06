@@ -9,7 +9,7 @@ import { readBasket, writeBasket } from "@/lib/quick-food-store";
 import type { Basket } from "@/rebuilt/order-logic";
 import { useLiffBase } from "@/lib/liff-base";
 
-export type BrowserShop = { id: string; name: string; category: string | null; isOpen: boolean; hasPin: boolean };
+export type BrowserShop = { id: string; name: string; category: string | null; isOpen: boolean; hasPin: boolean; note?: string };
 export type BrowserGroup = { id: string; label: string; shops: BrowserShop[] };
 export type BrowserItem = { id: string; name: string; price: number; photo: string | null; description: string | null; shopId: string; shopName: string; shopOpen: boolean; shopPin: boolean };
 
@@ -23,8 +23,8 @@ const FILTERS: { id: Filter; label: string }[] = [
 
 const norm = (s: string | null | undefined) => (s ?? "").toLocaleLowerCase("th-TH");
 
-/** /liff/shop/<id> หรือ /llp/shop/<id> ตามระบบที่เปิดอยู่ */
-function useShopHref() { const base = useLiffBase(); return (id: string) => `${base}/shop/${encodeURIComponent(id)}`; }
+/** /llp/shop/<id> ในระบบ LLP ไม่งั้น /shop/<id> */
+function useShopHref() { const base = useLiffBase(); return (id: string) => `${base === "/llp" ? "/llp" : ""}/shop/${encodeURIComponent(id)}`; }
 
 const round = "flex h-9 w-9 items-center justify-center rounded-full";
 
@@ -122,6 +122,7 @@ export default function LiffFoodBrowser({ groups, items }: { groups: BrowserGrou
           <span className="min-w-0 flex-1">
             <span className="line-clamp-2 text-lg font-semibold leading-6">{shop.name}</span>
             <span className="block truncate text-sm text-[#5b6478]">{!shop.hasPin ? <span className="font-semibold text-clay">ยังสั่งไม่ได้ ร้านยังไม่ได้ปักหมุด</span> : shop.isOpen ? <span className="font-semibold text-[#06a14a]">เปิดอยู่</span> : <span>ปิดอยู่ · ดูได้ ยังสั่งไม่ได้</span>}{shop.category ? ` · ${shop.category}` : ""}</span>
+            {shop.note && <span className="block truncate text-sm font-semibold text-[#06a14a]">{shop.note}</span>}
           </span>
           <span className="flex flex-none items-center text-sm text-[#5b6478]">ดูร้าน<ChevronRight size={18} aria-hidden="true" /></span>
         </Link>

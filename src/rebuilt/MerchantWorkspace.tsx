@@ -100,7 +100,7 @@ export default function MerchantWorkspace() {
   return <div>
     <PageIntro eyebrow="ร้านของคุณ ในชุมชนของเรา" title="จัดการร้านและเมนู" description="แก้ข้อมูลร้าน เตรียมเมนู เปลี่ยนราคา และแจ้งรายการที่หมดได้จากหน้านี้" action={<button className={secondaryButton} onClick={refresh}><RefreshCw size={16} aria-hidden="true" />อัปเดต</button>} />
     {status === "suspended" && <Panel className="mb-5 border-clay bg-clay-tint"><p className="font-semibold">ร้านถูกพักงาน: {reason}</p></Panel>}
-    {status === "pending" && <Panel className="mb-5 border-marigold bg-marigold-tint"><p className="font-semibold">กำลังรอตัวแทนอนุมัติร้าน</p><p className="mt-2 text-sm leading-7">เตรียมข้อมูลร้านและเมนูได้ แต่ยังเปิดรับรายการไม่ได้จนกว่าจะได้รับอนุมัติ</p></Panel>}
+    {status === "pending" && <Panel className="mb-5 border-marigold bg-marigold-tint"><p className="font-semibold">รอทีมงานอนุมัติร้าน</p><p className="mt-2 text-sm leading-7">เตรียมข้อมูลร้านและเมนูได้ แต่ยังเปิดรับรายการไม่ได้จนกว่าจะได้รับอนุมัติ</p></Panel>}
     {!profile.line_user_id && <p className="mb-5 text-sm leading-7 text-ink-soft">ผูก LINE เพื่อรับแจ้งออเดอร์ใหม่ <Link className="font-semibold text-indigo underline" href="/account">ไปหน้าบัญชี</Link></p>}
     <DataState loading={loading} error={error} retry={refresh} />
     <div aria-live="polite">{errorText && <p role="alert" className="mb-5 rounded-xl bg-clay-tint p-4 text-sm leading-7 text-clay">{errorText}</p>}{success && <p role="status" className="mb-5 rounded-xl bg-jade-tint p-4 text-sm text-jade">{success}</p>}</div>

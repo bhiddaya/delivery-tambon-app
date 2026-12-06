@@ -76,6 +76,7 @@ export const ROLE_LABEL: Record<UserRole, string> = {
  */
 export function homePathFor(role: UserRole): string {
   if (role === "merchant") return "/merchant/orders";
+  if (role === "customer") return "/delivery";
   return role === "superadmin" ? "/admin" : `/${role}`;
 }
 

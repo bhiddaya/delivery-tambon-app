@@ -15,13 +15,13 @@ import { nextParam, onboardingPath } from "@/lib/next-path";
  * แล้วเด้งกลับมาที่หน้าเดิม จากนั้น useEffect ของ LiffProvider จะเห็นว่า
  * ล็อกอินแล้ว ผู้ใช้กดปุ่มอีกครั้งก็เข้าได้เลย
  */
-export default function LineLoginButton() {
+export default function LineLoginButton({ hideInApp = false }: { hideInApp?: boolean }) {
   const { status, isInClient, isLoggedIn, login, relogin, getIdToken } = useLiff();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   // ยังไม่ได้ตั้ง LIFF ID หรือ init ไม่ผ่าน — ไม่ต้องโชว์ปุ่มที่ใช้ไม่ได้
-  if (status === "disabled" || status === "error") return null;
+  if (status === "disabled" || status === "error" || (hideInApp && isInClient)) return null;
 
   async function handleClick() {
     setError(null);

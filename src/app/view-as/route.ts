@@ -57,7 +57,7 @@ export async function GET(req: NextRequest) {
   }
   const { data: target } = await supabase.from("profiles").select("role").eq("id", id).maybeSingle();
   if (!target || !["merchant", "driver", "customer"].includes(target.role)) return back("/admin/people");
-  const res = back(homePathFor(target.role));
+  const res = back(target.role === "customer" ? "/customer/orders" : homePathFor(target.role)) // /delivery ไม่อ่าน view-as;
   res.cookies.set(VIEW_AS_COOKIE, id, { httpOnly: true, sameSite: "lax", secure: true, path: "/", maxAge: 60 * 60 * 2 });
   return res;
 }
