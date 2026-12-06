@@ -397,6 +397,17 @@ async function value(element, text) {
     assert(timers.every((t, i) => t.ms !== 120000 || cleared.includes(i + 1)), 'going offline stops every ping');
     await unmount(); global.setInterval = realSet; global.clearInterval = realClear; }
   console.log('PASS rider location goes out on going online and every two minutes while the screen is on');
+  // ---- rider job list: the database picks the jobs, the web sorts them by distance ----
+  { const job = (id, extra) => ({ ...order, id, tambon_id: 'other', required_vehicle_type: null, ...extra });
+    setup({ drivers: [{ profile_id: 'user', vehicle_type: 'motorcycle', is_online: true, lat: 13, lng: 100 }], orders: [job(901, { pickup_lat: 13.1, pickup_lng: 100 }), job(902), job(903, { pickup_lat: 13.01, pickup_lng: 100 })] });
+    global.__deliveryTest.profile = { ...profile, role: 'driver' }; await mountDriver(); await settle();
+    const text = host.textContent, at = id => text.indexOf(`#${id}`);
+    assert(at(903) >= 0 && at(903) < at(901) && at(901) < at(902), 'nearest first, unmeasurable last');
+    assert(text.includes('1.1 กม.') && text.includes('11.1 กม.'), 'distance shown on the card');
+    const pendingQuery = state.calls.find(c => c.table === 'orders' && c.conditions?.some(([, f, v]) => f === 'status' && v === 'pending'));
+    assert(pendingQuery, 'pending query ran'); assert(!pendingQuery.conditions.some(([, f]) => f === 'tambon_id'), 'no tambon filter: the database decides what the rider sees');
+    await unmount(); }
+  console.log('PASS rider waiting jobs sorted by distance without a tambon filter');
   // ---- final review fixes: each check names the finding it pins ----
   { const misses = [], check = (ok, msg) => { if (!ok) misses.push(msg); };
     const fresh = JSON.stringify({ lat: 13, lng: 100, accuracy: 20, at: Date.now() });
