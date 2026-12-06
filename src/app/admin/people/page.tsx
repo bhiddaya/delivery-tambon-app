@@ -7,7 +7,7 @@ import { AdminTambonPicker, useAdminTambon } from "@/components/AdminTambonPicke
 import { useTambonAdminData } from "@/components/useTambonAdminData";
 import { PersonActions } from "@/components/AgentActions";
 import { VEHICLE_LABEL, money } from "@/lib/domain";
-import { countWaitingApproval, driverGaps, merchantGaps, ownerLabel, realRiders, realShops, telHref } from "@/lib/tambon-admin";
+import { countWaitingApproval, driverGaps, merchantGaps, ownerLabel, realRiders, realShops, telHref, withJobStatus } from "@/lib/tambon-admin";
 import { useSession } from "@/lib/session-context";
 import { createClient } from "@/lib/supabase/client";
 import GrantActions from "@/components/GrantActions";
@@ -47,14 +47,20 @@ export default function AdminPeoplePage() {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- initial data load on mount
     loadJobs();
   }, []);
-  // ไรเดอร์ = ทุกบัญชีที่มีงานไรเดอร์ (role_grants) ไม่ว่า profiles.role จะเป็นอะไร
+  const statusOf = (profileId: string, kind: GrantKind) => jobs.find((j) => j.profile_id === profileId && j.kind === kind)?.status;
+  // ไรเดอร์ = ทุกบัญชีที่มีงานไรเดอร์ (role_grants) ไม่ว่า profiles.role จะเป็นอะไร · งานที่ไม่ผ่านไม่แสดง
   const riders = realRiders(
-    jobs.filter((j) => j.kind === "driver").flatMap((j) => {
+    jobs.filter((j) => j.kind === "driver" && j.status !== "rejected").flatMap((j) => {
       const profile = data.profiles[j.profile_id];
       return profile ? [{ profile, driver: data.driverRows.find((d) => d.profile_id === j.profile_id) }] : [];
     }).sort((a, b) => a.profile.full_name.localeCompare(b.profile.full_name, "th"))
   );
-  const waiting = countWaitingApproval(shops, riders);
+  const shopView = (m: (typeof shops)[number]) => ({ ...m, profile: m.profile && withJobStatus(m.profile, statusOf(m.profile.id, "merchant")) });
+  const riderView = (d: (typeof riders)[number]) => ({ ...d, profile: withJobStatus(d.profile, statusOf(d.profile.id, "driver")) });
+  const waiting = countWaitingApproval(
+    shops.filter((m) => !m.profile || statusOf(m.profile.id, "merchant") !== "rejected").map(shopView),
+    riders.map(riderView)
+  );
   const reload = () => { data.reload(); loadJobs(); };
   const job = (profileId: string, kind: GrantKind) => {
     const g = jobs.find((j) => j.profile_id === profileId && j.kind === kind);
@@ -107,7 +113,7 @@ export default function AdminPeoplePage() {
         ) : (
           <div className="flex flex-col gap-2">
             {shops.map((m) => {
-              const gaps = merchantGaps(m);
+              const gaps = merchantGaps(shopView(m));
               const owner = ownerLabel(m.merchant.name, m.profile?.full_name);
               const tel = telHref(m.profile?.phone);
               return (
@@ -154,7 +160,7 @@ export default function AdminPeoplePage() {
       ) : (
         <div className="flex flex-col gap-2">
           {riders.map((d) => {
-            const gaps = driverGaps(d);
+            const gaps = driverGaps(riderView(d));
             const tel = telHref(d.profile.phone);
             return (
               <Card key={d.profile.id}>

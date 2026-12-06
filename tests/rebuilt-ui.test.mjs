@@ -501,6 +501,31 @@ async function value(element, text) {
     assert(!row('gm2') || !row('gm2').textContent.includes('งานไรเดอร์'), 'shop grant not shown as rider job');
     await click(rowButton('gd2', 'พักงาน')); await value(row('gd2').querySelector('textarea'), 'ไม่มาส่งงาน'); await click(rowButton('gd2', 'ยืนยัน')); await settle3();
     assert.deepEqual(decides().map(c => [c.args.p_grant_id, c.args.p_status]), [['gd2', 'suspended']]); await unmount();
+    // people page: status comes from each job's grant, not the legacy profile mirror
+    {
+      const rider = (id, name, extra = {}) => ({ ...profile, id, role: 'driver', full_name: name, approved: true, rating: 5, ...extra });
+      const peopleWith = async (profiles, grants) => {
+        setup({ profiles: [profile, ...profiles], drivers: profiles.map(p => ({ profile_id: p.id, vehicle_type: 'motorcycle', is_online: false })), merchants: [], role_grants: grants });
+        global.__deliveryTest.grants = team; await mount(ui.PeoplePage); await settle3(); await click(button('ไรเดอร์ ('));
+      };
+      // suspended job: says ถูกพักงาน, never "ยังขาด: รออนุมัติ", and is not counted as waiting
+      await peopleWith([rider('r3', 'พักงาน', { approved: false })], [{ id: 'gs3', kind: 'driver', status: 'suspended', profile_id: 'r3', reason: null }]);
+      assert(row('gs3').textContent.includes('ถูกพักงาน')); assert(!host.textContent.includes('ยังขาด: รออนุมัติ'), 'no waiting gap after suspend'); assert(!host.textContent.includes('รออนุมัติ 1 ราย'), 'suspended job is not waiting'); await unmount();
+      // rejected job: not listed as a rider, never "พร้อมรับงาน"
+      await peopleWith([rider('r4', 'ไม่ผ่าน')], [{ id: 'gr4', kind: 'driver', status: 'rejected', profile_id: 'r4', reason: 'x' }]);
+      assert(button('ไรเดอร์ (0)'), 'rejected rider is left out'); assert(!host.textContent.includes('✓ พร้อมรับงาน')); assert(!host.textContent.includes('รออนุมัติ 1 ราย')); await unmount();
+      // pending job on an account whose mirror says approved: waiting banner counts it and the card is not ready
+      await peopleWith([rider('r5', 'รออนุมัติ')], [{ id: 'gp5', kind: 'driver', status: 'pending', profile_id: 'r5', reason: null }]);
+      assert(host.textContent.includes('รออนุมัติ 1 ราย'), 'pending grant is counted'); assert(host.textContent.includes('ยังขาด: รออนุมัติ')); assert(!host.textContent.includes('✓ พร้อมรับงาน')); await unmount();
+      // approved job on an account-suspended profile is not ready
+      await peopleWith([rider('r6', 'พักบัญชี', { suspended_at: '2026-12-01T00:00:00Z', suspended_reason: 'ร้องเรียน' })], [{ id: 'ga6', kind: 'driver', status: 'approved', profile_id: 'r6', reason: null }]);
+      assert(host.textContent.includes('ถูกระงับ: ร้องเรียน')); assert(!host.textContent.includes('✓ พร้อมรับงาน')); await unmount();
+      // overview: an account-suspended rider with an approved job is not counted active
+      setup({ profiles: [profile, rider('r7', 'พักบัญชี', { suspended_at: '2026-12-01T00:00:00Z' }), rider('r8', 'ปกติ')], drivers: [{ profile_id: 'r7', vehicle_type: 'motorcycle', is_online: true }, { profile_id: 'r8', vehicle_type: 'motorcycle', is_online: true }], merchants: [],
+        role_grants: [{ id: 'o7', kind: 'driver', status: 'approved', profile_id: 'r7' }, { id: 'o8', kind: 'driver', status: 'approved', profile_id: 'r8' }] });
+      global.__deliveryTest.profile = { ...profile, role: 'customer' }; await mount(ui.AdminOverview); await settle3();
+      assert(host.textContent.includes('ไรเดอร์ออนไลน์1/1'), 'only the normal rider counts'); await unmount(); global.__deliveryTest.profile = profile;
+    }
     // settings: a superadmin profile without an owner grant gets no owner section
     setup({ tambons: [area] }); global.__deliveryTest.profile = { ...profile, role: 'superadmin' }; global.__deliveryTest.grants = team; await mount(ui.SettingsPage); await settle3();
     assert(button('บันทึกชื่อ') && !button('ปิดบริการ') && !button('เปิดบริการ'), 'no owner buttons without owner grant'); await unmount();

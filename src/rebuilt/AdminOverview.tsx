@@ -5,8 +5,9 @@ import Link from "next/link";
 import QuickActions from "@/components/QuickActions";
 import { ArrowRight, CheckCircle2, RefreshCw } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import type { GrantStatus } from "@/lib/grants";
 import { customerTotal, money, STATUS_LABEL, timeStr } from "@/lib/domain";
-import { bangkokDayStart, todoItems } from "@/lib/tambon-admin";
+import { bangkokDayStart, todoItems, withJobStatus } from "@/lib/tambon-admin";
 import { tambonDisplayName } from "@/lib/tambon-choice";
 import { useLiveData } from "./use-live-data";
 import { DataState, PageIntro, Panel, StatCard, inputClass, secondaryButton } from "./primitives";
@@ -42,7 +43,7 @@ export default function AdminOverview() {
     const grantRes = await db.from("role_grants").select("profile_id, status").eq("kind", "driver").in("profile_id", profiles.map(p => p.id).concat(ZERO_ID));
     if (grantRes.error) throw new Error("members unavailable");
     const driverGrants = (grantRes.data ?? []).filter(g => g.status !== "rejected");
-    const riderProfiles = driverGrants.flatMap(g => { const p = profiles.find(x => x.id === g.profile_id); return p ? [{ ...p, approved: g.status === "approved", suspended_at: g.status === "suspended" ? p.suspended_at ?? "grant" : null }] : []; });
+    const riderProfiles = driverGrants.flatMap(g => { const p = profiles.find(x => x.id === g.profile_id); return p ? [withJobStatus(p, g.status as GrantStatus)] : []; });
     const driverIds = riderProfiles.map(p => p.id);
     const shopIds = (shops.data ?? []).map(s => s.id);
     const [drivers, menu] = await Promise.all([
