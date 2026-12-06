@@ -4979,7 +4979,7 @@ CREATE OR REPLACE FUNCTION "public"."notify_web_application_insert"() RETURNS "t
 begin
   perform net.http_post(
     url := 'https://srv2091778.hstgr.cloud/webhook/web-application-new',
-    body := jsonb_build_object('secret', 'MieH2GM0DswKE1pY3k-ehZEvNEvBiGt0', 'id', new.id),
+    body := jsonb_build_object('secret', 'REDACTED-rotated-2026-12-06', 'id', new.id),
     headers := jsonb_build_object('Content-Type', 'application/json')
   );
   return new;
