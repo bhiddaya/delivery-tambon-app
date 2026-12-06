@@ -1,12 +1,14 @@
 -- One account, many roles: role_grants is the source of truth for merchant/driver/staff/owner.
 -- profiles.role/approved stay as a legacy mirror (two-way sync) until the LINE bot moves in stage 3.
 
+set local lock_timeout = '5s'; -- FK and triggers on profiles take strong locks: fail fast instead of queueing behind app traffic (retry on timeout)
+
 create table public.role_grants (
   id uuid primary key default gen_random_uuid(),
   profile_id uuid not null references public.profiles(id) on delete cascade,
   kind text not null check (kind in ('merchant','driver','staff','owner')),
   status text not null default 'pending' check (status in ('pending','approved','rejected','suspended')),
-  approved_by uuid references public.profiles(id),
+  approved_by uuid references public.profiles(id) on delete set null,
   approved_at timestamptz,
   reason text check (char_length(reason) <= 500),
   created_at timestamptz not null default now(),
@@ -116,11 +118,12 @@ create trigger trg_profiles_sync_grants after insert or update of role, approved
 revoke execute on function public.role_grants_sync_profile(), public.profiles_sync_grants()
   from public, anon, authenticated;
 
--- data move
+-- data move. A suspended partner (live suspend set approved=false) moves as approved: grant_ok still blocks
+-- them while suspended_at is set, and restoring them (admin_set_suspended) gives back an approved partner.
 select set_config('app.grant_sync','on',true);
 insert into public.role_grants(profile_id, kind, status, reason, approved_at)
-select id, role::text, case when approved then 'approved' else 'pending' end,
-       'ย้ายจาก profiles.role', case when approved then now() end
+select id, role::text, case when approved or suspended_at is not null then 'approved' else 'pending' end,
+       'ย้ายจาก profiles.role', case when approved or suspended_at is not null then now() end
   from public.profiles where role in ('merchant','driver');
 insert into public.role_grants(profile_id, kind, status, reason, approved_at)
 select distinct profile_id, 'staff', 'approved', 'ย้ายจาก admin_scopes ส่วนกลาง', now()

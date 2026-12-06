@@ -19,6 +19,8 @@ begin
  select count(*) into n from public.role_grants where kind='staff';
  if n <> (select count(distinct profile_id) from public.admin_scopes where tambon_id is null) then raise exception 'backfill counts: staff'; end if;
  if exists (select 1 from public.role_grants where kind='owner') then raise exception 'backfill counts: owner'; end if;
+ if exists (select 1 from public.role_grants gr join public.profiles pf on pf.id=gr.profile_id
+             where gr.kind in ('merchant','driver') and pf.suspended_at is not null and gr.status<>'approved') then raise exception 'backfill counts: suspended partner not approved'; end if;
  checks:=checks+1;
 
  insert into auth.users(id,email,raw_app_meta_data,raw_user_meta_data)

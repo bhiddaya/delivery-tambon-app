@@ -2,6 +2,8 @@
 -- Rider pending jobs: by distance (<= 15 km, fresh location, job has a pickup) else by tambon.
 -- Signatures, language, volatility, SECURITY DEFINER-ness and grants are unchanged (create or replace).
 
+set local lock_timeout = '5s'; -- drop/create of the orders policies takes strong locks: fail fast (retry on timeout)
+
 create or replace function public.has_national_scope() returns boolean
 language sql stable security definer set search_path to 'public','pg_temp' as $$
   select public.team_member(auth.uid());
