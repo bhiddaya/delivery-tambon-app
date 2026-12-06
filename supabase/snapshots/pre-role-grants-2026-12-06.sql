@@ -3,28 +3,54 @@
 -- Taken 2026-12-06 from Supabase project kaeoxqiqonwjoqjoiiho with pg_get_functiondef
 -- (63 functions, exact live text).
 --
--- How to roll back:
---   1. Run this file (each block is a create or replace function).
---   2. Drop the triggers and the functions that are NEW (they did not exist live):
---        drop trigger if exists trg_role_grants_updated on public.role_grants;
---        drop trigger if exists trg_role_grants_sync_profile on public.role_grants;
---        drop trigger if exists trg_profiles_sync_grants on public.profiles;
---      New functions (public schema), by signature:
---        apply_for_grant(text, jsonb)
---        customer_shops(float8, float8, text)
---        decide_grant(uuid, text, text)
---        grant_of(uuid, text)
---        grant_ok(uuid, text)
---        has_grant(text)
---        legacy_role(uuid)
---        profiles_sync_grants()
---        rider_reaches(uuid, float8, float8, uuid)
---        rider_sees_job(uuid, uuid, float8, float8)
---        role_grants_sync_profile()
---        start_customer_profile(text, text)
---        team_member(uuid)
---   3. drop table public.role_grants cascade;
+-- How to roll back: run this whole file once. It is one transaction (begin below, commit at the end of the file).
+--   1. The rollback section restores the two orders policies to their live text (is_approved_driver_in) FIRST:
+--      they call rider_sees_job, so dropping it before would fail (or, with cascade, silently drop both policies
+--      and hide every order from customers, shops and riders).
+--   2. It drops the profiles trigger (left behind, every bot/web write of profiles.role/approved would fail with
+--      "relation role_grants does not exist"), then role_grants (its triggers, policy and FKs go with it), then the
+--      13 new functions. No cascade anywhere: anything unexpected that depends on them stops the rollback.
+--   3. The 63 blocks below put back the live function text (create or replace keeps owners and grants).
+-- m1-m5 change no other policy, table, trigger or grant on existing objects (checked 2026-12-06).
+-- Not undone: profiles.role/approved keep their mirror values (the old functions read them); merchants/drivers
+-- rows written by apply_for_grant stay; a staff grant given with decide_grant after the apply is lost (the old
+-- functions read admin_scopes).
+-- On a database without the role_grants migrations this file changes nothing.
 -- Do NOT run this file unless the role_grants migrations must be undone.
+
+-- ===== rollback section (runs before the function blocks) =====
+begin;
+set local lock_timeout = '5s';
+
+-- orders policies: exact live text (pg_policies, 2026-12-06)
+drop policy if exists orders_select_scoped on public.orders;
+create policy orders_select_scoped on public.orders for select to authenticated
+using (((customer_id = auth.uid()) OR (driver_id = auth.uid()) OR (EXISTS ( SELECT 1
+   FROM merchants m
+  WHERE ((m.id = orders.merchant_id) AND (m.profile_id = auth.uid())))) OR ((status = 'pending'::order_status) AND is_approved_driver_in(tambon_id)) OR can_admin_tambon(tambon_id)));
+drop policy if exists orders_update_scoped on public.orders;
+create policy orders_update_scoped on public.orders for update to authenticated
+using (((customer_id = auth.uid()) OR (driver_id = auth.uid()) OR ((driver_id IS NULL) AND (status = 'pending'::order_status) AND is_approved_driver_in(tambon_id)) OR (EXISTS ( SELECT 1
+   FROM merchants m
+  WHERE ((m.id = orders.merchant_id) AND (m.profile_id = auth.uid())))) OR can_admin_tambon(tambon_id)));
+
+drop trigger if exists trg_profiles_sync_grants on public.profiles;
+drop table if exists public.role_grants;
+drop function if exists
+  public.apply_for_grant(text, jsonb),
+  public.customer_shops(float8, float8, text),
+  public.decide_grant(uuid, text, text),
+  public.grant_of(uuid, text),
+  public.grant_ok(uuid, text),
+  public.has_grant(text),
+  public.legacy_role(uuid),
+  public.profiles_sync_grants(),
+  public.rider_reaches(uuid, float8, float8, uuid),
+  public.rider_sees_job(uuid, uuid, float8, float8),
+  public.role_grants_sync_profile(),
+  public.start_customer_profile(text, text),
+  public.team_member(uuid);
+-- ===== end of rollback section; the live function blocks follow, then commit =====
 
 -- >>> admin_assign_order(bigint,uuid)
 CREATE OR REPLACE FUNCTION public.admin_assign_order(p_order_id bigint, p_driver_id uuid)
@@ -3406,3 +3432,4 @@ $function$
 ;
 -- <<< message_flow(text,text)
 
+commit;
