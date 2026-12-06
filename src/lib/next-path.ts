@@ -16,3 +16,8 @@ export function nextParam(): string | null {
   if (typeof window === "undefined") return null;
   return safeNextPath(new URLSearchParams(window.location.search).get("next"));
 }
+
+/** หน้าเริ่มบัญชีใหม่ พก next ไปด้วย ให้คนที่กดมาจาก /apply?kind=... จบที่หน้านั้น ไม่ใช่หน้าลูกค้า */
+export function onboardingPath(next: string | null): string {
+  return next ? `/onboarding?next=${encodeURIComponent(next)}` : "/onboarding";
+}

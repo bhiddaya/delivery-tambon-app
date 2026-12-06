@@ -7,8 +7,14 @@ import { AdminTambonPicker, useAdminTambon } from "@/components/AdminTambonPicke
 import { useTambonAdminData } from "@/components/useTambonAdminData";
 import { PersonActions } from "@/components/AgentActions";
 import { VEHICLE_LABEL, money } from "@/lib/domain";
-import { countWaitingApproval, driverGaps, merchantGaps, ownerLabel, realRiders, realShops, telHref } from "@/lib/tambon-admin";
+import { countWaitingApproval, driverGaps, merchantGaps, ownerLabel, realRiders, realShops, telHref, withJobStatus } from "@/lib/tambon-admin";
 import { useSession } from "@/lib/session-context";
+import { createClient } from "@/lib/supabase/client";
+import GrantActions from "@/components/GrantActions";
+import { isOwner, type GrantKind, type GrantStatus } from "@/lib/grants";
+
+type JobGrant = { id: string; kind: GrantKind; status: GrantStatus; profile_id: string };
+const STATUS_TEXT: Record<GrantStatus, string> = { pending: "รออนุมัติ", approved: "อนุมัติแล้ว", rejected: "ไม่ผ่าน", suspended: "ถูกพักงาน" };
 
 /** ส่วนกลางเปิดหน้าของคนนี้แบบอ่านอย่างเดียว — route handler จึงใช้ <a> ไม่ใช่ Link */
 function ViewAsLink({ id }: { id: string }) {
@@ -30,9 +36,41 @@ export default function AdminPeoplePage() {
   }, []);
   const q = selected?.slug ? `?t=${selected.slug}` : "";
   const shops = realShops(data.merchants);
-  const riders = realRiders(data.drivers);
-  const waiting = countWaitingApproval(shops, riders);
-  const isSuper = useSession().profile.role === "superadmin";
+  const { profile: me, grants: myGrants } = useSession();
+  const isSuper = isOwner(myGrants);
+  const [jobs, setJobs] = useState<JobGrant[]>([]);
+  async function loadJobs() {
+    const { data } = await createClient().from("role_grants").select("id, kind, status, profile_id").in("kind", ["merchant", "driver"]);
+    setJobs((data ?? []) as JobGrant[]);
+  }
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- initial data load on mount
+    loadJobs();
+  }, []);
+  const statusOf = (profileId: string, kind: GrantKind) => jobs.find((j) => j.profile_id === profileId && j.kind === kind)?.status;
+  // ไรเดอร์ = ทุกบัญชีที่มีงานไรเดอร์ (role_grants) ไม่ว่า profiles.role จะเป็นอะไร · งานที่ไม่ผ่านไม่แสดง
+  const riders = realRiders(
+    jobs.filter((j) => j.kind === "driver" && j.status !== "rejected").flatMap((j) => {
+      const profile = data.profiles[j.profile_id];
+      return profile ? [{ profile, driver: data.driverRows.find((d) => d.profile_id === j.profile_id) }] : [];
+    }).sort((a, b) => a.profile.full_name.localeCompare(b.profile.full_name, "th"))
+  );
+  const shopView = (m: (typeof shops)[number]) => ({ ...m, profile: m.profile && withJobStatus(m.profile, statusOf(m.profile.id, "merchant")) });
+  const riderView = (d: (typeof riders)[number]) => ({ ...d, profile: withJobStatus(d.profile, statusOf(d.profile.id, "driver")) });
+  const waiting = countWaitingApproval(
+    shops.filter((m) => !m.profile || statusOf(m.profile.id, "merchant") !== "rejected").map(shopView),
+    riders.map(riderView)
+  );
+  const reload = () => { data.reload(); loadJobs(); };
+  const job = (profileId: string, kind: GrantKind) => {
+    const g = jobs.find((j) => j.profile_id === profileId && j.kind === kind);
+    return g && (
+      <div className="mt-2 pt-2 border-t border-border" data-grant={g.id}>
+        <p className="text-xs font-semibold mb-1">งาน{kind === "merchant" ? "ร้านค้า" : "ไรเดอร์"}: {STATUS_TEXT[g.status]}</p>
+        <GrantActions grant={g} mine={me.id} onDone={reload} />
+      </div>
+    );
+  };
 
   return (
     <div>
@@ -75,7 +113,7 @@ export default function AdminPeoplePage() {
         ) : (
           <div className="flex flex-col gap-2">
             {shops.map((m) => {
-              const gaps = merchantGaps(m);
+              const gaps = merchantGaps(shopView(m));
               const owner = ownerLabel(m.merchant.name, m.profile?.full_name);
               const tel = telHref(m.profile?.phone);
               return (
@@ -100,13 +138,17 @@ export default function AdminPeoplePage() {
                     <p className="text-jade text-xs mt-1">✓ พร้อมรับออเดอร์</p>
                   )}
                   {isSuper && m.profile && <ViewAsLink id={m.profile.id} />}
+                  {m.profile && job(m.profile.id, "merchant")}
                   {m.profile && (m.profile.approved || m.profile.suspended_at) && (
+                    <>
+                    <p className="mt-2 text-xs font-semibold">พักทั้งบัญชี</p>
                     <PersonActions
                       profileId={m.profile.id}
                       suspended={!!m.profile.suspended_at}
                       merchant={{ id: m.merchant.id, is_open: m.merchant.is_open }}
-                      onDone={data.reload}
+                      onDone={reload}
                     />
+                    </>
                   )}
                 </Card>
               );
@@ -118,7 +160,7 @@ export default function AdminPeoplePage() {
       ) : (
         <div className="flex flex-col gap-2">
           {riders.map((d) => {
-            const gaps = driverGaps(d);
+            const gaps = driverGaps(riderView(d));
             const tel = telHref(d.profile.phone);
             return (
               <Card key={d.profile.id}>
@@ -145,8 +187,12 @@ export default function AdminPeoplePage() {
                   <p className="text-jade text-xs mt-1">✓ พร้อมรับงาน</p>
                 )}
                 {isSuper && <ViewAsLink id={d.profile.id} />}
+                {job(d.profile.id, "driver")}
                 {(d.profile.approved || d.profile.suspended_at) && (
-                  <PersonActions profileId={d.profile.id} suspended={!!d.profile.suspended_at} onDone={data.reload} />
+                  <>
+                    <p className="mt-2 text-xs font-semibold">พักทั้งบัญชี</p>
+                    <PersonActions profileId={d.profile.id} suspended={!!d.profile.suspended_at} onDone={reload} />
+                  </>
                 )}
               </Card>
             );

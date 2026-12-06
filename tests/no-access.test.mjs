@@ -16,13 +16,21 @@ await esbuild.build({
 });
 const { noAccessMessage } = require(out);
 
-const shop = noAccessMessage('customer', 'merchant');
-assert.equal(shop.title, 'หน้านี้สำหรับลูกค้า บัญชีนี้เป็นร้านค้า');
+const shop = noAccessMessage('customer', 'merchant', 'approved');
+assert.equal(shop.title, 'หน้านี้สำหรับลูกค้า บัญชีนี้ใช้งานเป็นร้านค้า');
 assert.deepEqual(shop.action, { href: '/merchant/orders', label: 'ไปหน้าของฉัน' }, 'a shop sent to /customer must not loop back to /customer');
-assert.equal(noAccessMessage('admin', 'customer').title, 'หน้านี้สำหรับทีมงาน บัญชีนี้เป็นลูกค้า');
-assert.deepEqual(noAccessMessage('login', 'driver'), { title: 'หน้านี้ต้องเข้าด้วย LINE หรือรหัสผ่าน', action: { href: '/login', label: 'เข้าสู่ระบบอีกครั้ง' } });
+assert.equal(noAccessMessage('admin', 'customer', null).title, 'หน้านี้สำหรับทีมงาน บัญชีนี้ใช้งานเป็นลูกค้า');
+assert.deepEqual(noAccessMessage('login', 'driver', null), { title: 'หน้านี้ต้องเข้าด้วย LINE หรือรหัสผ่าน', action: { href: '/login', label: 'เข้าสู่ระบบอีกครั้ง' } });
+for (const applied of [null, 'rejected']) {
+  assert.deepEqual(noAccessMessage('merchant', 'customer', applied), { title: 'หน้านี้สำหรับร้านค้า บัญชีนี้ยังไม่ได้เปิดร้าน', action: { href: '/apply?kind=merchant', label: 'สมัครเปิดร้าน' } });
+  assert.deepEqual(noAccessMessage('driver', 'customer', applied), { title: 'หน้านี้สำหรับไรเดอร์ บัญชีนี้ยังไม่ได้สมัครไรเดอร์', action: { href: '/apply?kind=driver', label: 'สมัครเป็นไรเดอร์' } });
+}
+assert.equal(noAccessMessage('merchant', 'customer', 'rejected').action.href, '/apply?kind=merchant');
+// already applied (pending/suspended) -> no apply button, just the plain reason
+assert.equal(noAccessMessage('merchant', 'customer', 'pending').title, 'หน้านี้สำหรับร้านค้า บัญชีนี้ใช้งานเป็นลูกค้า');
+assert.equal(noAccessMessage('merchant', 'customer', 'suspended').action.href, '/customer');
 for (const need of ['<b>x', undefined, 'toString', '__proto__']) {
-  const m = noAccessMessage(need, 'customer');
+  const m = noAccessMessage(need, 'customer', null);
   assert.equal(m.title, 'เปิดหน้านี้ไม่ได้', `need=${need}`);
   assert.deepEqual(m.action, { href: '/customer', label: 'ไปหน้าของฉัน' });
 }

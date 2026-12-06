@@ -1,5 +1,6 @@
 import type { Tables } from "@/lib/types";
 import type { OrderRow } from "@/lib/domain";
+import type { GrantStatus } from "@/lib/grants";
 
 /**
  * หลังบ้านตัวแทนตำบล (ระยะ 1: ดูอย่างเดียว) — ตัวช่วยคำนวณที่หน้า วันนี้ / ออเดอร์ / ร้านและไรเดอร์ ใช้ร่วมกัน
@@ -44,6 +45,15 @@ export function ownerLabel(shopName: string, ownerName: string | null | undefine
   const shop = shopName.trim();
   if (!owner || shop.includes(owner) || owner.includes(shop)) return null;
   return owner;
+}
+
+/**
+ * วางสถานะของงาน (role_grants) ทับโปรไฟล์ ให้ความพร้อม/รออนุมัติ/นับคน อ่านจากงานนั้น ไม่ใช่ approved ของบัญชี
+ * งานถูกพัก = ถูกพัก · ไม่มีงาน (status ว่าง) = ใช้โปรไฟล์ตามเดิม · พักทั้งบัญชียังนับเป็นถูกพัก
+ */
+export function withJobStatus<P extends { approved: boolean; suspended_at: string | null }>(p: P, status: GrantStatus | null | undefined): P {
+  if (!status) return p;
+  return { ...p, approved: status === "approved", suspended_at: p.suspended_at ?? (status === "suspended" ? "job" : null) };
 }
 
 /** สิ่งที่ร้านยังขาดก่อนรับออเดอร์จริงได้ */

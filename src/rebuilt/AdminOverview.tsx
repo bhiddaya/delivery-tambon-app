@@ -5,8 +5,9 @@ import Link from "next/link";
 import QuickActions from "@/components/QuickActions";
 import { ArrowRight, CheckCircle2, RefreshCw } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import type { GrantStatus } from "@/lib/grants";
 import { customerTotal, money, STATUS_LABEL, timeStr } from "@/lib/domain";
-import { bangkokDayStart, todoItems } from "@/lib/tambon-admin";
+import { bangkokDayStart, todoItems, withJobStatus } from "@/lib/tambon-admin";
 import { tambonDisplayName } from "@/lib/tambon-choice";
 import { useLiveData } from "./use-live-data";
 import { DataState, PageIntro, Panel, StatCard, inputClass, secondaryButton } from "./primitives";
@@ -38,7 +39,12 @@ export default function AdminOverview() {
     if (results.some(r => r.error)) throw new Error("overview unavailable");
     const [orders, active, settlements, shops, members, board] = results;
     const profiles = members.data ?? [];
-    const driverIds = profiles.filter(p => p.role === "driver").map(p => p.id);
+    // ไรเดอร์ = คนที่มีงานไรเดอร์ (role_grants) ที่ไม่ถูกปฏิเสธ · approved/suspended_at ของแถวนี้ตามสถานะงาน ไม่ใช่ตามบัญชี
+    const grantRes = await db.from("role_grants").select("profile_id, status").eq("kind", "driver").in("profile_id", profiles.map(p => p.id).concat(ZERO_ID));
+    if (grantRes.error) throw new Error("members unavailable");
+    const driverGrants = (grantRes.data ?? []).filter(g => g.status !== "rejected");
+    const riderProfiles = driverGrants.flatMap(g => { const p = profiles.find(x => x.id === g.profile_id); return p ? [withJobStatus(p, g.status as GrantStatus)] : []; });
+    const driverIds = riderProfiles.map(p => p.id);
     const shopIds = (shops.data ?? []).map(s => s.id);
     const [drivers, menu] = await Promise.all([
       driverIds.length ? db.from("drivers").select("*").in("profile_id", driverIds) : Promise.resolve({ data: [], error: null }),
@@ -47,7 +53,7 @@ export default function AdminOverview() {
     if (drivers.error || menu.error) throw new Error("members unavailable");
     return { tambons, current, loaded, orders: orders.data ?? [], active: active.data ?? [], settlements: settlements.data ?? [], board: board.count ?? 0,
       merchants: (shops.data ?? []).map(merchant => ({ merchant, profile: profiles.find(p => p.id === merchant.profile_id), menuCount: (menu.data ?? []).filter(m => m.merchant_id === merchant.id).length })),
-      drivers: profiles.filter(p => p.role === "driver").map(profile => ({ profile, driver: (drivers.data ?? []).find(d => d.profile_id === profile.id) })),
+      drivers: riderProfiles.map(profile => ({ profile, driver: (drivers.data ?? []).find(d => d.profile_id === profile.id) })),
     };
   }, [selectedId, days]);
   const { data, loading, error, refresh, updated } = useLiveData(loader, "orders,settlements,drivers,merchants,profiles,tambon_board_posts");

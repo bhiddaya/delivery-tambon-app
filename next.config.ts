@@ -10,7 +10,10 @@ const nextConfig: NextConfig = {
       has: [{ type: "host", value: "delivery-tambon-app-v3.vercel.app" }],
       destination: "https://www.borvornthai.com/:path",
       permanent: false,
-    }];
+    },
+    // สมัครเป็นตัวแทนตำบลไป /apply (/liff/register และ /llp/register ยังต้องอยู่ จนกว่าจะย้ายการถามเบอร์ไปตอนสั่งครั้งแรก) (ไฟล์หน้าเดิมยังอยู่ ไม่ลบ)
+    { source: "/apply-tambon", destination: "/apply", permanent: true },
+    ];
   },
   async headers() {
     return [{

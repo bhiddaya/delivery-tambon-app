@@ -34,6 +34,7 @@ function setup(overrides = {}) {
       if(name==='shop_is_open') return {data:state.tables.merchants[0]?.is_open??false,error:null};
       if(name==='shop_has_pin') return {data:!state.noPin,error:null};
       if(name==='estimate_delivery_fee') return {data:{ok:true,fee:25,distance_km:1},error:null};
+      if(name==='start_customer_profile'||name==='apply_for_grant'||name==='decide_grant') return {data:state.rpcResult?.[name]??{ok:true},error:null};
       if(name==='register_line_customer') return {data:{ok:true},error:null};
       if(name==='partner_order_action') {
         if(state.race) return {data:{ok:false},error:null};
@@ -47,7 +48,7 @@ function setup(overrides = {}) {
     },
     channel() { const channel = { on() { return channel; }, subscribe() {} }; return channel; },
     removeChannel() { return Promise.resolve(); },
-    auth: { async signOut() { return { error: null }; } },
+    auth: { async signOut() { return { error: null }; }, async getUser() { return { data: { user: global.__deliveryTest.user ?? null } }; } },
   };
   global.__deliveryTest = { profile, db, shopId: 'shop', pathname: '/customer' };
 }
@@ -58,6 +59,7 @@ class Query {
   in(field, values) { this.filters.push(row => values.includes(row[field])); return this; }
   is(field, value) { this.filters.push(row => row[field] == value); (this.conditions ??= []).push(['is', field, value]); return this; }
   not(field, op, value) { if (op === 'is') this.filters.push(row => row[field] != value); (this.conditions ??= []).push(['not', field, op, value]); return this; }
+  neq(field, value) { this.filters.push(row => row[field] !== value); return this; }
   or() { return this; }
   gte(field, value) { this.filters.push(row => row[field] >= value); return this; }
   order() { return this; }
@@ -85,6 +87,7 @@ async function mount(Component, props = {}) {
   host = document.getElementById('root'); root = createRoot(host);
   await React.act(async () => root.render(React.createElement(Component, props)));
 }
+async function mountDriver() { global.__deliveryTest.grants ??= [{ id: 'g', kind: 'driver', status: 'approved', reason: null, created_at: '2026-12-01T00:00:00Z', approved_at: null }]; await mount(globalThis.__ui.DriverWorkspace); }
 async function unmount() { await React.act(async () => root.unmount()); }
 async function click(button) { assert(button, 'button exists'); await React.act(async () => button.click()); }
 function button(text) { return [...host.querySelectorAll('button')].find(b => b.textContent.includes(text)); }
@@ -96,7 +99,7 @@ async function value(element, text) {
 (async () => {
   fs.mkdirSync(path.dirname(cache), { recursive: true });
   await esbuild.build({
-    stdin: { contents: `export {default as JobSound} from './src/components/JobSound'; export {default as QuickFoodOrder} from './src/components/QuickFoodOrder'; export {default as RegisterCustomer} from './src/app/liff/register/page'; export {default as CustomerCatalog} from './src/rebuilt/CustomerCatalog'; export {default as ShopOrdering} from './src/rebuilt/ShopOrdering'; export {default as MerchantWorkspace} from './src/rebuilt/MerchantWorkspace'; export {default as MerchantOrders} from './src/rebuilt/MerchantOrders'; export {default as DriverWorkspace} from './src/rebuilt/DriverWorkspace'; export {default as CustomerOrders} from './src/rebuilt/CustomerOrders'; export {default as AdminOverview} from './src/rebuilt/AdminOverview'; export {default as ServiceRequest} from './src/rebuilt/ServiceRequest'; export {default as AppShell} from './src/components/AppShell'; export {default as AccountPage} from './src/app/account/page'; export * as spot from './src/rebuilt/customer-spot';`, resolveDir: base, loader: 'tsx' },
+    stdin: { contents: `export {default as JobSound} from './src/components/JobSound'; export {default as QuickFoodOrder} from './src/components/QuickFoodOrder'; export {default as RegisterCustomer} from './src/app/liff/register/page'; export {default as CustomerCatalog} from './src/rebuilt/CustomerCatalog'; export {default as ShopOrdering} from './src/rebuilt/ShopOrdering'; export {default as MerchantWorkspace} from './src/rebuilt/MerchantWorkspace'; export {default as MerchantOrders} from './src/rebuilt/MerchantOrders'; export {default as DriverWorkspace} from './src/rebuilt/DriverWorkspace'; export {default as CustomerOrders} from './src/rebuilt/CustomerOrders'; export {default as AdminOverview} from './src/rebuilt/AdminOverview'; export {default as ServiceRequest} from './src/rebuilt/ServiceRequest'; export {default as AppShell} from './src/components/AppShell'; export {default as AccountPage} from './src/app/account/page'; export {default as Onboarding} from './src/app/onboarding/page'; export {default as ApplyForm} from './src/app/apply/ApplyForm'; export {default as ApprovalsPage} from './src/app/admin/approvals/page'; export {default as PeoplePage} from './src/app/admin/people/page'; export {default as SettingsPage} from './src/app/admin/settings/page'; export * as spot from './src/rebuilt/customer-spot';`, resolveDir: base, loader: 'tsx' },
     absWorkingDir: base, bundle: true, platform: 'node', format: 'cjs', outfile: cache, tsconfig: base + '/tsconfig.json', external: ['react', 'react/jsx-runtime'],
     plugins: [{ name: 'offline-only', setup(build) {
       build.onResolve({ filter: /^@\/lib\/(supabase\/client|session-context|use-line-session)$/ }, args => ({ path: args.path, namespace: 'mock' }));
@@ -104,16 +107,16 @@ async function value(element, text) {
       build.onLoad({ filter: /.*/, namespace: 'mock' }, args => {
         let contents;
         if (args.path.endsWith('supabase/client')) contents = 'export const createClient=()=>globalThis.__deliveryTest.db;';
-        else if (args.path.endsWith('session-context')) contents = 'export const useSession=()=>({profile:globalThis.__deliveryTest.profile,email:globalThis.__deliveryTest.email??null,viewAs:globalThis.__deliveryTest.viewAs}); export const useOptionalSession=useSession;';
+        else if (args.path.endsWith('session-context')) contents = 'export const useSession=()=>({profile:globalThis.__deliveryTest.profile,email:globalThis.__deliveryTest.email??null,viewAs:globalThis.__deliveryTest.viewAs,grants:globalThis.__deliveryTest.grants??[]}); export const useOptionalSession=useSession;';
         else if (args.path.endsWith('use-line-session')) contents = 'export const useLineSession=()=>({ready:true,profile:globalThis.__deliveryTest.profile,liff:{status:"ready",isLoggedIn:true,profile:{displayName:"QA"}}});';
-        else if (args.path === 'next/navigation') contents = 'export const useParams=()=>({id:globalThis.__deliveryTest.shopId}); export const usePathname=()=>globalThis.__deliveryTest.pathname; export const useSearchParams=()=>new URLSearchParams(); export const useRouter=()=>({push:(v)=>{globalThis.__deliveryTest.next=v},replace:(v)=>{globalThis.__deliveryTest.next=v},refresh:()=>{}});';
+        else if (args.path === 'next/navigation') contents = 'export const useParams=()=>({id:globalThis.__deliveryTest.shopId}); export const usePathname=()=>globalThis.__deliveryTest.pathname; export const useSearchParams=()=>new URLSearchParams(globalThis.__deliveryTest.search??""); export const useRouter=()=>({push:(v)=>{globalThis.__deliveryTest.next=v},replace:(v)=>{globalThis.__deliveryTest.next=v},refresh:()=>{}});';
         else if (args.path === 'next/link') contents = 'import React from "react"; export default function Link({children,...props}){return React.createElement("a",props,children)}';
         else contents = 'import React from "react"; export default function Image({fill,unoptimized,sizes,...props}){return React.createElement("img",props)}';
         return { contents, loader: 'js', resolveDir: base };
       });
     } }],
   });
-  const ui = projectRequire(cache);
+  const ui = projectRequire(cache); globalThis.__ui = ui;
   setup(); await mount(ui.CustomerCatalog);
   assert(host.textContent.includes('ร้านจำลอง')); assert(host.textContent.includes('เริ่ม 45 บาท'));
   await value(host.querySelector('input[type="search"]'), 'ข้าวผัด'); assert(host.querySelector('a[href="/customer/merchants/shop"]'));
@@ -168,11 +171,11 @@ async function value(element, text) {
   assert(state.calls.some(c => c.table === 'menu_items' && c.operation === 'insert' && c.patch.merchant_id === 'shop' && c.patch.price === 20)); await unmount();
   console.log('PASS merchant mutations on mock data: availability, archive and add with store ownership');
 
-  setup({ orders: [{ ...order }] }); global.__deliveryTest.profile = { ...profile, role: 'driver' }; state.race = true; await mount(ui.DriverWorkspace);
+  setup({ orders: [{ ...order }] }); global.__deliveryTest.profile = { ...profile, role: 'driver' }; state.race = true; await mountDriver();
   await click(button('รับงานนี้')); assert(host.textContent.includes('อัปเดตไม่สำเร็จ'));
   const claim = state.calls.find(c => c.rpc === 'partner_order_action');
   assert.equal(claim.args.p_action,'accept_driver'); assert.equal(claim.args.p_order_id,123); assert(claim.args.p_action_id); await unmount();
-  setup({ orders: [{ ...order, driver_id: 'user', status: 'in_progress' }] }); global.__deliveryTest.profile = { ...profile, role: 'driver' }; await mount(ui.DriverWorkspace);
+  setup({ orders: [{ ...order, driver_id: 'user', status: 'in_progress' }] }); global.__deliveryTest.profile = { ...profile, role: 'driver' }; await mountDriver();
   await click(button('ส่งสำเร็จแล้ว')); assert(!state.calls.some(c => c.patch?.status === 'delivered'));
   await click(button('ยืนยันส่งสำเร็จ')); assert(state.calls.some(c => c.rpc==='partner_order_action' && c.args.p_action==='deliver'));
   assert(!state.calls.some(c => c.table === 'drivers' && c.patch && ('today_jobs' in c.patch || 'today_earn' in c.patch)), 'delivery never overwrites finance counters'); await unmount();
@@ -280,10 +283,27 @@ async function value(element, text) {
   setup({ tambons: [area, { ...area, id: 'second', name: 'ตำบลที่สอง' }], admin_scopes: [{ profile_id: 'user', tambon_id: null }] }); global.__deliveryTest.profile = { ...profile, role: 'customer' }; await mount(ui.AdminOverview); assert(host.textContent.includes('ตำบลที่สอง'), 'central team sees every tambon'); assert(host.textContent.includes('ยังไม่ตั้งค่าส่ง 2 ตำบล')); assert(host.textContent.includes('0 บาท')); await unmount();
   setup(); await mount(ui.ServiceRequest, { type: 'parcel' }); assert(button('ตรวจรายละเอียด').disabled); const addresses = host.querySelectorAll('textarea'); await value(addresses[0], 'ร้านจำลอง จุดรับ'); await value(addresses[1], 'บ้านจำลอง จุดส่ง'); await React.act(async () => host.querySelector('form').dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }))); assert(host.querySelector('a[href*="line.me"]')); assert(!state.calls.some(c => c.operation === 'insert')); await unmount();
   setup(); await mount(ui.AppShell, { role: 'customer', children: React.createElement('h1', null, 'ทดสอบเนื้อหา') }); await click(host.querySelector('[aria-label="เปิดเมนูทั้งหมด"]')); assert(host.querySelector('dialog').open); await click(host.querySelector('[aria-label="ปิดเมนู"]')); assert(!host.querySelector('dialog').open); await unmount();
-  setup(); global.__deliveryTest.profile = { ...profile, role: 'merchant', approved: false }; global.__deliveryTest.email = 'shop@example.test'; await mount(ui.AccountPage); assert(host.textContent.includes('ร้านค้า · รออนุมัติ')); assert(host.querySelector('a[href="/account/cashbook"]'), 'cashbook moved into the account page'); assert(button('ออกจากระบบ'), 'sign-out lives on the account page'); await unmount();
+  setup(); global.__deliveryTest.profile = { ...profile, role: 'merchant', approved: false }; global.__deliveryTest.email = 'shop@example.test'; global.__deliveryTest.grants = [{ id: 'g', kind: 'merchant', status: 'pending', reason: null, created_at: '2026-12-03T05:00:00Z', approved_at: null }]; await mount(ui.AccountPage); assert(host.textContent.includes('ร้านค้า: รออนุมัติ')); assert(host.querySelector('a[href="/account/cashbook"]'), 'cashbook moved into the account page'); assert(button('ออกจากระบบ'), 'sign-out lives on the account page'); await unmount();
   setup(); global.__deliveryTest.profile = { ...profile, role: 'customer', line_user_id: 'U-qa' }; global.__deliveryTest.email = 'qa-account@line.invalid'; await mount(ui.AccountPage); { const heads = [...host.querySelectorAll('p')].map(p => p.textContent.trim()); assert(heads.includes('ตั้งเบอร์และรหัสผ่าน'), 'LINE-only customer gets the phone backup card'); assert(!heads.includes('รหัสผ่าน'), 'no change-password card without a password'); } global.__deliveryTest.email = undefined; await unmount();
   setup(); await mount(ui.AppShell, { role: 'customer', children: null }); { const nav = host.querySelector('nav[aria-label="เมนูมือถือ"]'); assert.equal(nav.querySelectorAll('a').length, 3); assert(!nav.querySelector('button'), 'customer has no more button'); assert(!host.querySelector('a[href="/account/cashbook"]')); } await unmount();
   setup(); global.__deliveryTest.profile = { ...profile, role: 'admin' }; await mount(ui.AppShell, { role: 'admin', children: null }); { const nav = host.querySelector('nav[aria-label="เมนูมือถือ"]'); assert.deepEqual([...nav.querySelectorAll('a')].map(a => a.getAttribute('href')), ['/admin', '/admin/orders', '/admin/people']); assert(nav.querySelector('button').textContent.includes('เพิ่มเติม')); assert(!host.querySelector('a[href="/admin/workspace"]')); assert(!host.querySelector('a[href="/admin/accounts"]')); assert(host.textContent.includes('ทีมงาน')); } await unmount();
+  // ---- mode switch (บัญชีเดียวหลายงาน) ----
+  {
+    const g = (kind, status) => ({ id: kind, kind, status, reason: null, created_at: '2026-01-01', approved_at: null });
+    const clearCookie = () => { document.cookie = 'bowon_mode=; path=/; max-age=0'; };
+    clearCookie(); setup(); global.__deliveryTest.grants = []; await mount(ui.AppShell, { role: 'customer', children: null }); assert(!host.querySelector('[aria-label="สลับโหมด"]'), 'single mode hides switch'); await unmount();
+    clearCookie(); setup(); global.__deliveryTest.grants = [g('merchant', 'approved'), g('driver', 'pending')]; await mount(ui.AppShell, { role: 'customer', children: null });
+    { const sw = host.querySelector('[aria-label="สลับโหมด"]'); assert(sw, 'switch shown'); assert(sw.textContent.includes('ลูกค้า ▾')); await click(sw);
+      const link = h => host.querySelector(`[role="menu"] a[href="${h}"]`);
+      assert.equal(link('/customer').textContent.trim(), 'ลูกค้า'); assert.equal(link('/merchant/orders').textContent.trim(), 'ร้านของฉัน (ร้านจำลอง)'); assert.equal(link('/driver').textContent.trim(), 'งานไรเดอร์ · รออนุมัติ'); assert(!link('/admin'), 'no team entry without staff/owner'); } await unmount();
+    clearCookie(); setup(); global.__deliveryTest.grants = [g('driver', 'approved')]; global.__deliveryTest.profile = { ...profile, role: 'driver' }; await mount(ui.AppShell, { role: 'driver', children: null }); assert(document.cookie.includes('bowon_mode=driver'), 'mode remembered'); await unmount();
+    clearCookie(); setup(); global.__deliveryTest.grants = [g('owner', 'approved'), g('merchant', 'approved')]; await mount(ui.AppShell, { role: 'merchant', children: null });
+    { const nav = host.querySelector('nav[aria-label="เมนูมือถือ"]'); assert.deepEqual([...nav.querySelectorAll('a')].map(a => a.getAttribute('href')), ['/merchant/orders', '/merchant', '/merchant/earnings', '/account']); assert(!host.querySelector('a[href^="/admin"]:not([role="menuitem"])'), 'owner in shop mode sees no admin menu'); } await unmount();
+    clearCookie(); document.cookie = 'bowon_mode=driver; path=/'; setup(); global.__deliveryTest.grants = [g('merchant', 'approved'), g('driver', 'approved')]; await mount(ui.AppShell, { role: 'driver', remember: false, children: null }); assert(document.cookie.includes('bowon_mode=driver'), 'account page keeps remembered mode'); assert(host.querySelector('[aria-label="สลับโหมด"]').textContent.includes('ไรเดอร์ ▾')); await unmount();
+    clearCookie(); setup(); global.__deliveryTest.grants = [g('merchant', 'approved'), g('driver', 'approved')]; await mount(ui.AppShell, { role: 'merchant', remember: false, children: null }); assert(!document.cookie.includes('bowon_mode'), 'account page never writes the cookie'); await unmount();
+    clearCookie(); document.cookie = 'bowon_mode=driver; path=/'; setup(); global.__deliveryTest.grants = [g('merchant', 'approved'), g('driver', 'approved')]; await mount(ui.AppShell, { role: 'merchant', children: null }); assert(document.cookie.includes('bowon_mode=merchant'), 'normal page still remembers'); await unmount();
+    clearCookie(); setup(); global.__deliveryTest.grants = [g('driver', 'approved')]; global.__deliveryTest.viewAs = true; await mount(ui.AppShell, { role: 'driver', children: null }); assert(!document.cookie.includes('bowon_mode'), 'view-as writes no cookie'); await unmount(); delete global.__deliveryTest.viewAs;
+  }
   console.log('PASS retry, admin setup warning, service request review and mobile menu controls');
 
   // ---- location first (spec 2.1): nearby shops from every tambon; the pin becomes the drop-off ----
@@ -327,7 +347,7 @@ async function value(element, text) {
   { const realSet = global.setInterval, realClear = global.clearInterval; const timers = [], cleared = [];
     global.setInterval = (fn, ms) => { timers.push({ fn, ms }); return timers.length; }; global.clearInterval = id => { cleared.push(id); };
     let seen = 'visible'; Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => seen });
-    gps(true); setup({ drivers: [{ profile_id: 'user', vehicle_type: 'motorcycle', is_online: false }] }); global.__deliveryTest.profile = { ...profile, role: 'driver' }; await mount(ui.DriverWorkspace);
+    gps(true); setup({ drivers: [{ profile_id: 'user', vehicle_type: 'motorcycle', is_online: false }] }); global.__deliveryTest.profile = { ...profile, role: 'driver' }; await mountDriver();
     const patches = () => state.calls.filter(c => c.table === 'drivers' && c.operation === 'update').map(c => c.patch);
     const fixes = () => patches().filter(p => p.lat === 13).length;
     await click(button('เปิดพร้อมรับงาน')); await settle();
@@ -345,7 +365,7 @@ async function value(element, text) {
     const fresh = JSON.stringify({ lat: 13, lng: 100, accuracy: 20, at: Date.now() });
     // 1. view-as must not write the owner's location into the rider's record
     { const realSet = global.setInterval, timers = []; global.setInterval = (fn, ms) => { timers.push(ms); return 99; };
-      setup(); global.__deliveryTest.profile = { ...profile, role: 'driver' }; global.__deliveryTest.viewAs = true; await mount(ui.DriverWorkspace); await settle();
+      setup(); global.__deliveryTest.profile = { ...profile, role: 'driver' }; global.__deliveryTest.viewAs = true; await mountDriver(); await settle();
       check(!timers.includes(120000), 'view-as never sends the owner location into the rider record');
       await unmount(); global.__deliveryTest.viewAs = false; global.setInterval = realSet; }
     // 2. signing out forgets the device location, so the next person on this phone does not get it
@@ -371,4 +391,160 @@ async function value(element, text) {
       localStorage.clear(); await unmount(); }
     assert.deepEqual(misses, [], 'final review findings'); }
   console.log('PASS final review fixes: view-as read only, sign-out forgets location, stale pins dropped, closed tambons hidden');
+
+  // Task 9: one signup path, shop/rider form, my-permissions card
+  {
+    const fill = async (label, text) => value([...host.querySelectorAll('label')].find(l => l.textContent.includes(label)).querySelector('input,select'), text);
+    const gps2 = ok => Object.defineProperty(navigator, 'geolocation', { configurable: true, value: { getCurrentPosition(resolve, reject) { if (ok) resolve({ coords: { latitude: 13, longitude: 100, accuracy: 20 } }); else reject({ code: 1, message: 'denied' }); } } });
+    const settle2 = () => React.act(async () => { await new Promise(r => setTimeout(r, 5)); });
+    const grant = (kind, status, extra = {}) => ({ id: kind, kind, status, reason: null, created_at: '2026-12-03T05:00:00Z', approved_at: null, ...extra });
+    // onboarding: LINE account starts at once without asking for a name
+    setup(); global.__deliveryTest.profile = null; global.__deliveryTest.user = { id: 'u1', email: 'x@line.invalid', app_metadata: { line_user_id: 'U1' }, user_metadata: { line_display_name: 'สมชาย' } };
+    state.tables.profiles = []; await mount(ui.Onboarding); await settle2();
+    { const c = state.calls.find(c => c.rpc === 'start_customer_profile'); assert(c, 'LINE account starts a profile'); assert(!('p_full_name' in (c.args ?? {})), 'LINE name is used, none sent'); }
+    assert(!host.querySelector('input'), 'no name field for LINE'); assert.equal(global.__deliveryTest.next, '/'); await unmount();
+    // onboarding: email account sees one name field, no role or tambon choice
+    setup(); global.__deliveryTest.profile = null; global.__deliveryTest.user = { id: 'u2', email: 'a@example.test', app_metadata: {}, user_metadata: {} }; state.tables.profiles = [];
+    await mount(ui.Onboarding); await settle2();
+    assert([...host.querySelectorAll('label')].some(l => l.textContent.includes('ชื่อที่ให้ร้านและไรเดอร์เรียก'))); assert(!host.querySelector('select')); assert(!state.calls.some(c => c.rpc === 'start_customer_profile'));
+    // line_taken shows the message and a login link
+    state.rpcResult = { start_customer_profile: { ok: false, error: 'line_taken' } };
+    await fill('ชื่อที่ให้ร้านและไรเดอร์เรียก', 'สมหญิง'); await click(host.querySelector('button[type="submit"]')); await settle2();
+    assert(host.textContent.includes('บัญชี LINE นี้ผูกกับบัญชีอื่นแล้ว เข้าสู่ระบบด้วย LINE แทน')); assert(host.querySelector('a[href="/login"]'));
+    assert.equal(state.calls.find(c => c.rpc === 'start_customer_profile').args.p_full_name, 'สมหญิง'); await unmount();
+    // apply: shop needs a pin
+    setup(); global.__deliveryTest.search = 'kind=merchant'; global.__deliveryTest.grants = []; gps2(true); await mount(ui.ApplyForm); await settle2();
+    assert(button('ส่ง').disabled, 'submit waits for the pin'); assert(!host.textContent.includes('ปักหมุดแล้ว'));
+    await click(button('ปักหมุดร้านจากตำแหน่งตอนนี้')); assert(host.textContent.includes('ปักหมุดแล้ว')); assert(host.querySelector('a[href*="google.com/maps"]'));
+    await fill('ชื่อร้าน', 'ร้านป้าแดง'); await fill('ประเภท', 'อาหารตามสั่ง'); await fill('ที่อยู่ร้าน', '1 หมู่ 2'); await fill('ตำบล', 'area');
+    assert(!button('ส่ง').disabled); await click(button('ส่ง')); await settle2();
+    { const c = state.calls.find(c => c.rpc === 'apply_for_grant'); assert.equal(c.args.p_kind, 'merchant'); assert.equal(c.args.p_details.lat, 13); assert.equal(c.args.p_details.tambon_id, 'area'); assert.equal(c.args.p_details.name, 'ร้านป้าแดง'); }
+    assert.equal(global.__deliveryTest.next, '/account');
+    state.rpcResult = { apply_for_grant: { ok: false, error: 'no_pin' } }; global.__deliveryTest.next = undefined; await click(button('ส่ง')); await settle2();
+    assert(host.textContent.includes('ต้องปักหมุดร้านก่อนส่ง')); assert.equal(global.__deliveryTest.next, undefined); await unmount();
+    // apply: GPS refused
+    setup(); global.__deliveryTest.search = 'kind=merchant'; gps2(false); await mount(ui.ApplyForm); await settle2(); await click(button('ปักหมุดร้านจากตำแหน่งตอนนี้'));
+    assert(host.querySelector('[role="status"]').textContent.includes('เปิดตำแหน่งไม่ได้ ยืนที่ร้านแล้วลองใหม่')); assert(button('ส่ง').disabled); await unmount();
+    // apply: rider sends vehicle and plate
+    setup(); global.__deliveryTest.search = 'kind=driver'; await mount(ui.ApplyForm); await settle2();
+    await fill('ยานพาหนะ', 'motorcycle'); await fill('ทะเบียน', 'กข 1234'); await fill('ตำบล', 'area'); await click(button('ส่ง')); await settle2();
+    { const c = state.calls.find(c => c.rpc === 'apply_for_grant'); assert.equal(c.args.p_kind, 'driver'); assert.equal(c.args.p_details.vehicle_type, 'motorcycle'); assert.equal(c.args.p_details.plate_number, 'กข 1234'); } await unmount();
+    // apply: no kind shows two big choices
+    setup(); global.__deliveryTest.search = ''; await mount(ui.ApplyForm); assert(host.querySelector('a[href="/apply?kind=merchant"]').textContent.includes('อยากเปิดร้าน')); assert(host.querySelector('a[href="/apply?kind=driver"]').textContent.includes('อยากเป็นไรเดอร์')); await unmount();
+    // account card
+    setup(); global.__deliveryTest.grants = [grant('merchant', 'pending'), grant('driver', 'rejected', { reason: 'เอกสารไม่ครบ' })]; await mount(ui.AccountPage);
+    for (const t of ['ร้านค้า: รออนุมัติ (ส่ง 3 ธ.ค.)', '✓ ลูกค้า', 'ไรเดอร์: ไม่ผ่าน (เอกสารไม่ครบ)']) assert(host.textContent.includes(t), t);
+    assert(host.querySelector('a[href="/apply?kind=driver"]')); await unmount();
+    setup(); global.__deliveryTest.grants = [grant('staff', 'approved'), grant('merchant', 'approved')]; await mount(ui.AccountPage);
+    for (const t of ['✓ ทีมงาน', '✓ ร้านค้า']) assert(host.textContent.includes(t), t); assert(host.querySelector('a[href="/apply?kind=merchant"]') === null); assert(host.querySelector('a[href="/apply?kind=driver"]').textContent.includes('สมัครเป็นไรเดอร์')); await unmount();
+    // driver suspended by grant even though profile.approved is true
+    setup({ drivers: [{ profile_id: 'user', vehicle_type: 'motorcycle', is_online: false }] }); global.__deliveryTest.profile = { ...profile, role: 'driver', approved: true }; global.__deliveryTest.grants = [grant('driver', 'suspended', { reason: 'ร้องเรียน' })];
+    await mountDriver(); await settle2(); assert(!button('เปิดพร้อมรับงาน') || button('เปิดพร้อมรับงาน').disabled, 'suspended grant cannot go online'); await unmount();
+    // merchant banners
+    setup(); global.__deliveryTest.grants = [grant('merchant', 'suspended', { reason: 'ร้องเรียน' })]; await mount(ui.MerchantWorkspace); await settle2(); assert(host.textContent.includes('ร้านถูกพักงาน: ร้องเรียน')); await unmount();
+    setup(); global.__deliveryTest.grants = [grant('merchant', 'pending')]; await mount(ui.MerchantWorkspace); await settle2(); assert(host.textContent.includes('กำลังรอตัวแทนอนุมัติร้าน')); await unmount();
+    // open/close toggle follows the shop grant, not the profile mirror (approved here)
+    const toggle = () => button('กดปิดร้าน') ?? button('กดเปิดขาย');
+    for (const st of ['pending', 'suspended', 'rejected']) { setup(); global.__deliveryTest.grants = [grant('merchant', st)]; await mount(ui.MerchantWorkspace); await settle2(); assert(toggle().disabled, `toggle disabled for ${st} shop job`); await unmount(); }
+    setup(); global.__deliveryTest.grants = [grant('merchant', 'approved')]; await mount(ui.MerchantWorkspace); await settle2(); assert(!toggle().disabled, 'toggle enabled for approved shop job'); await unmount();
+    setup(); global.__deliveryTest.profile = { ...profile, suspended_at: '2026-12-01T00:00:00Z' }; global.__deliveryTest.grants = [grant('merchant', 'approved')]; await mount(ui.MerchantWorkspace); await settle2(); assert(toggle().disabled, 'toggle disabled when the account is suspended'); await unmount(); global.__deliveryTest.profile = profile;
+    // onboarding keeps next through login
+    dom.window.history.pushState({}, '', '/onboarding?next=%2Fapply%3Fkind%3Dmerchant');
+    setup(); global.__deliveryTest.profile = null; global.__deliveryTest.user = null; await mount(ui.Onboarding); await settle2();
+    assert.equal(global.__deliveryTest.next, '/login?next=' + encodeURIComponent('/onboarding?next=%2Fapply%3Fkind%3Dmerchant'), 'signed-out onboarding goes to login with next'); await unmount();
+    dom.window.history.pushState({}, '', '/onboarding?next=https%3A%2F%2Fevil.invalid');
+    setup(); global.__deliveryTest.profile = null; global.__deliveryTest.user = null; await mount(ui.Onboarding); await settle2();
+    assert.equal(global.__deliveryTest.next, '/login', 'unsafe next is dropped'); await unmount();
+    dom.window.history.pushState({}, '', '/customer'); global.__deliveryTest.user = null;
+  }
+  console.log('PASS one signup path, shop pin form, rider form and my-permissions card');
+
+  // Task 10: approve and suspend each job separately
+  {
+    const settle3 = () => React.act(async () => { await new Promise(r => setTimeout(r, 5)); });
+    const g = (id, kind, status, profile_id, profiles) => ({ id, kind, status, profile_id, reason: null, created_at: '2026-12-03T05:00:00Z', approved_at: null, profiles });
+    const who = (id, name) => ({ id, full_name: name, phone: '0811111111', tambon_id: 'area', is_test: false });
+    const team = [{ id: 'gs', kind: 'staff', status: 'approved', reason: null, created_at: '2026-12-01T00:00:00Z', approved_at: null }];
+    const row = id => host.querySelector(`[data-grant="${id}"]`);
+    const rowButton = (id, text) => [...row(id).querySelectorAll('button')].find(b => b.textContent.includes(text));
+    const decides = () => state.calls.filter(c => c.rpc === 'decide_grant');
+    // approvals page
+    setup({
+      role_grants: [g('g1', 'merchant', 'pending', 'p1', who('p1', 'เจ้าของหนึ่ง')), g('g2', 'merchant', 'pending', 'p2', who('p2', 'เจ้าของสอง')), g('g3', 'merchant', 'pending', 'user', who('user', 'ทีมงานเอง')), g('g4', 'driver', 'pending', 'p4', who('p4', 'ไรเดอร์สี่'))],
+      merchants: [{ ...shop, id: 'm1', profile_id: 'p1', name: 'ร้านมีหมุด', lat: 13, lng: 100 }, { ...shop, id: 'm2', profile_id: 'p2', name: 'ร้านไม่มีหมุด', lat: null, lng: null }, { ...shop, id: 'm3', profile_id: 'user', name: 'ร้านของทีมงาน', lat: 13, lng: 100 }],
+      drivers: [{ profile_id: 'p4', vehicle_type: 'motorcycle', plate_number: 'กข 1234' }],
+    });
+    global.__deliveryTest.grants = team; await mount(ui.ApprovalsPage); await settle3();
+    assert(row('g1').textContent.includes('ร้านมีหมุด') && row('g1').textContent.includes('ปักหมุดแล้ว'));
+    assert(!rowButton('g1', 'อนุมัติ').disabled, 'g1 can be approved');
+    assert(row('g2').textContent.includes('ยังไม่ปักหมุด') && rowButton('g2', 'อนุมัติ').disabled, 'no pin, no approve');
+    assert(row('g3').textContent.includes('อนุมัติของตัวเองไม่ได้') && row('g3').querySelectorAll('button').length === 0, 'own grant has no buttons');
+    assert(row('g4').textContent.includes('กข 1234'), 'rider plate shown');
+    assert(state.calls.some(c => c.table === 'role_grants' && String(c.fields).includes('role_grants_profile_id_fkey')), 'embed names the FK');
+    await click(rowButton('g1', 'ไม่ผ่าน')); await click(rowButton('g1', 'ยืนยัน'));
+    assert.equal(decides().length, 0, 'short reason sends nothing'); assert(row('g1').textContent.includes('ใส่เหตุผลอย่างน้อย 3 ตัวอักษร'));
+    await click(rowButton('g1', 'ยกเลิก'));
+    await click(rowButton('g1', 'อนุมัติ')); await settle3();
+    assert.deepEqual(decides().map(c => c.args), [{ p_grant_id: 'g1', p_status: 'approved' }]);
+    assert(!state.calls.some(c => c.table === 'profiles' && c.operation === 'update'), 'no profile approved flag any more');
+    await unmount();
+    // error map
+    setup({ role_grants: [g('g1', 'merchant', 'pending', 'p1', who('p1', 'เจ้าของหนึ่ง'))], merchants: [{ ...shop, id: 'm1', profile_id: 'p1', lat: 13, lng: 100 }] });
+    global.__deliveryTest.grants = team; state.rpcResult = { decide_grant: { ok: false, error: 'bad_transition' } }; await mount(ui.ApprovalsPage); await settle3();
+    await click(rowButton('g1', 'อนุมัติ')); await settle3(); assert(row('g1').textContent.includes('สถานะเปลี่ยนไปแล้ว กดโหลดใหม่'));
+    state.rpcResult = { decide_grant: { ok: false, error: 'not_found' } }; await click(rowButton('g1', 'อนุมัติ')); await settle3(); assert(row('g1').textContent.includes('ทำไม่สำเร็จ ลองใหม่')); await unmount();
+    // people page: suspending the rider job leaves the shop job alone
+    setup({
+      profiles: [profile, { ...profile, id: 'r1', role: 'driver', full_name: 'ไรเดอร์หนึ่ง', approved: true, rating: 5 }],
+      drivers: [{ profile_id: 'r1', vehicle_type: 'motorcycle', is_online: false }], merchants: [],
+      role_grants: [{ id: 'gd', kind: 'driver', status: 'approved', profile_id: 'r1', reason: null }, { id: 'gm', kind: 'merchant', status: 'approved', profile_id: 'r1', reason: null }],
+    });
+    global.__deliveryTest.grants = team; await mount(ui.PeoplePage); await settle3();
+    await click(button('ไรเดอร์ (')); assert(host.textContent.includes('พักทั้งบัญชี'), 'whole-account suspend kept');
+    await click(rowButton('gd', 'พักงาน')); await value(row('gd').querySelector('textarea'), 'ไม่มาส่งงาน'); await click(rowButton('gd', 'ยืนยัน')); await settle3();
+    assert.equal(decides().length, 1); assert.equal(decides()[0].args.p_grant_id, 'gd'); assert.equal(decides()[0].args.p_status, 'suspended'); assert.equal(decides()[0].args.p_reason, 'ไม่มาส่งงาน'); await unmount();
+    // people page: a shop-mirror account holding both jobs is listed as a rider and only its driver grant changes
+    setup({
+      profiles: [profile, { ...profile, id: 'r2', role: 'merchant', full_name: 'สองงาน', approved: true, rating: 5 }],
+      drivers: [{ profile_id: 'r2', vehicle_type: 'motorcycle', is_online: false }], merchants: [],
+      role_grants: [{ id: 'gm2', kind: 'merchant', status: 'approved', profile_id: 'r2', reason: null }, { id: 'gd2', kind: 'driver', status: 'approved', profile_id: 'r2', reason: null }],
+    });
+    global.__deliveryTest.grants = team; await mount(ui.PeoplePage); await settle3();
+    await click(button('ไรเดอร์ (1)')); assert(host.textContent.includes('สองงาน'), 'dual-job account is on the rider tab');
+    assert(!row('gm2') || !row('gm2').textContent.includes('งานไรเดอร์'), 'shop grant not shown as rider job');
+    await click(rowButton('gd2', 'พักงาน')); await value(row('gd2').querySelector('textarea'), 'ไม่มาส่งงาน'); await click(rowButton('gd2', 'ยืนยัน')); await settle3();
+    assert.deepEqual(decides().map(c => [c.args.p_grant_id, c.args.p_status]), [['gd2', 'suspended']]); await unmount();
+    // people page: status comes from each job's grant, not the legacy profile mirror
+    {
+      const rider = (id, name, extra = {}) => ({ ...profile, id, role: 'driver', full_name: name, approved: true, rating: 5, ...extra });
+      const peopleWith = async (profiles, grants) => {
+        setup({ profiles: [profile, ...profiles], drivers: profiles.map(p => ({ profile_id: p.id, vehicle_type: 'motorcycle', is_online: false })), merchants: [], role_grants: grants });
+        global.__deliveryTest.grants = team; await mount(ui.PeoplePage); await settle3(); await click(button('ไรเดอร์ ('));
+      };
+      // suspended job: says ถูกพักงาน, never "ยังขาด: รออนุมัติ", and is not counted as waiting
+      await peopleWith([rider('r3', 'พักงาน', { approved: false })], [{ id: 'gs3', kind: 'driver', status: 'suspended', profile_id: 'r3', reason: null }]);
+      assert(row('gs3').textContent.includes('ถูกพักงาน')); assert(!host.textContent.includes('ยังขาด: รออนุมัติ'), 'no waiting gap after suspend'); assert(!host.textContent.includes('รออนุมัติ 1 ราย'), 'suspended job is not waiting'); await unmount();
+      // rejected job: not listed as a rider, never "พร้อมรับงาน"
+      await peopleWith([rider('r4', 'ไม่ผ่าน')], [{ id: 'gr4', kind: 'driver', status: 'rejected', profile_id: 'r4', reason: 'x' }]);
+      assert(button('ไรเดอร์ (0)'), 'rejected rider is left out'); assert(!host.textContent.includes('✓ พร้อมรับงาน')); assert(!host.textContent.includes('รออนุมัติ 1 ราย')); await unmount();
+      // pending job on an account whose mirror says approved: waiting banner counts it and the card is not ready
+      await peopleWith([rider('r5', 'รออนุมัติ')], [{ id: 'gp5', kind: 'driver', status: 'pending', profile_id: 'r5', reason: null }]);
+      assert(host.textContent.includes('รออนุมัติ 1 ราย'), 'pending grant is counted'); assert(host.textContent.includes('ยังขาด: รออนุมัติ')); assert(!host.textContent.includes('✓ พร้อมรับงาน')); await unmount();
+      // approved job on an account-suspended profile is not ready
+      await peopleWith([rider('r6', 'พักบัญชี', { suspended_at: '2026-12-01T00:00:00Z', suspended_reason: 'ร้องเรียน' })], [{ id: 'ga6', kind: 'driver', status: 'approved', profile_id: 'r6', reason: null }]);
+      assert(host.textContent.includes('ถูกระงับ: ร้องเรียน')); assert(!host.textContent.includes('✓ พร้อมรับงาน')); await unmount();
+      // overview: an account-suspended rider with an approved job is not counted active
+      setup({ profiles: [profile, rider('r7', 'พักบัญชี', { suspended_at: '2026-12-01T00:00:00Z' }), rider('r8', 'ปกติ')], drivers: [{ profile_id: 'r7', vehicle_type: 'motorcycle', is_online: true }, { profile_id: 'r8', vehicle_type: 'motorcycle', is_online: true }], merchants: [],
+        role_grants: [{ id: 'o7', kind: 'driver', status: 'approved', profile_id: 'r7' }, { id: 'o8', kind: 'driver', status: 'approved', profile_id: 'r8' }] });
+      global.__deliveryTest.profile = { ...profile, role: 'customer' }; await mount(ui.AdminOverview); await settle3();
+      assert(host.textContent.includes('ไรเดอร์ออนไลน์1/1'), 'only the normal rider counts'); await unmount(); global.__deliveryTest.profile = profile;
+    }
+    // settings: a superadmin profile without an owner grant gets no owner section
+    setup({ tambons: [area] }); global.__deliveryTest.profile = { ...profile, role: 'superadmin' }; global.__deliveryTest.grants = team; await mount(ui.SettingsPage); await settle3();
+    assert(button('บันทึกชื่อ') && !button('ปิดบริการ') && !button('เปิดบริการ'), 'no owner buttons without owner grant'); await unmount();
+    setup({ tambons: [area] }); global.__deliveryTest.profile = { ...profile, role: 'customer' }; global.__deliveryTest.grants = [{ id: 'go', kind: 'owner', status: 'approved', reason: null, created_at: '2026-12-01T00:00:00Z', approved_at: null }]; await mount(ui.SettingsPage); await settle3();
+    assert(button('ปิดบริการ'), 'owner grant shows the owner section'); await unmount();
+    global.__deliveryTest.profile = profile;
+  }
+  console.log('PASS approve and suspend each job separately');
 })().catch(error => { console.error(error); process.exitCode = 1; });

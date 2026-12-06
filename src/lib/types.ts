@@ -449,6 +449,7 @@ export type Database = {
           lat: number | null
           lng: number | null
           location_updated_at: string | null
+          plate_number: string | null
           profile_id: string
           today_earn: number
           today_jobs: number
@@ -460,6 +461,7 @@ export type Database = {
           lat?: number | null
           lng?: number | null
           location_updated_at?: string | null
+          plate_number?: string | null
           profile_id: string
           today_earn?: number
           today_jobs?: number
@@ -471,6 +473,7 @@ export type Database = {
           lat?: number | null
           lng?: number | null
           location_updated_at?: string | null
+          plate_number?: string | null
           profile_id?: string
           today_earn?: number
           today_jobs?: number
@@ -1232,6 +1235,72 @@ export type Database = {
           {
             foreignKeyName: "ratings_to_profile_fkey"
             columns: ["to_profile"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      role_grants: {
+        Row: {
+          approved_at: string | null
+          approved_by: string | null
+          created_at: string
+          id: string
+          kind: string
+          profile_id: string
+          reason: string | null
+          status: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          approved_at?: string | null
+          approved_by?: string | null
+          created_at?: string
+          id?: string
+          kind: string
+          profile_id: string
+          reason?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          approved_at?: string | null
+          approved_by?: string | null
+          created_at?: string
+          id?: string
+          kind?: string
+          profile_id?: string
+          reason?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "role_grants_approved_by_fkey"
+            columns: ["approved_by"]
+            isOneToOne: false
+            referencedRelation: "driver_rankings"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "role_grants_approved_by_fkey"
+            columns: ["approved_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "role_grants_profile_id_fkey"
+            columns: ["profile_id"]
+            isOneToOne: false
+            referencedRelation: "driver_rankings"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "role_grants_profile_id_fkey"
+            columns: ["profile_id"]
             isOneToOne: false
             referencedRelation: "profiles"
             referencedColumns: ["id"]
@@ -2059,6 +2128,10 @@ export type Database = {
       agent_dashboard_areas: { Args: Record<PropertyKey, never>; Returns: Json }
       agent_dashboard: { Args: { p_tambon_id: string; p_status?: string; p_offset?: number }; Returns: Json }
       admin_send_drill_order: { Args: { p_kind?: string; p_merchant_id?: string; p_tambon_id?: string }; Returns: Json }
+      has_grant: { Args: { p_kind: string }; Returns: boolean }
+      start_customer_profile: { Args: { p_full_name?: string; p_phone?: string }; Returns: Json }
+      apply_for_grant: { Args: { p_kind: string; p_details: Json }; Returns: Json }
+      decide_grant: { Args: { p_grant_id: string; p_status: string; p_reason?: string }; Returns: Json }
       push_public_key: { Args: Record<PropertyKey, never>; Returns: string | null }
       push_save_subscription: { Args: { p_endpoint: string; p_p256dh: string; p_auth: string; p_kind: string; p_user_agent?: string }; Returns: undefined }
       push_remove_subscription: { Args: { p_endpoint: string }; Returns: undefined }

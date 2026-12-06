@@ -4,13 +4,14 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useLineSession } from "@/lib/use-line-session";
 import { createClient } from "@/lib/supabase/client";
+import { loadGrants } from "@/lib/grants";
 import { lineEntryMissingRole, lineEntryPath, type LineEntryRole, type MissingRole } from "@/lib/line-entry";
 
 // ลิงก์เปิดแชท LINE OA พร้อมข้อความสมัครให้ (ผู้ใช้กดส่งเอง)
 const OA_APPLY = (text: string) => `https://line.me/R/oaMessage/@227eostj/?${encodeURIComponent(text)}`;
 const MISSING: Record<MissingRole, { title: string; text: string; apply: { label: string; href: string } }> = {
-  merchant: { title: "บัญชีนี้ยังไม่ได้เป็นร้านค้า", text: "ถ้าต้องการขายของกับบวรไทย สมัครร้านค้าได้ทางแชท LINE", apply: { label: "สมัครร้านค้า", href: OA_APPLY("สมัครร้านค้า") } },
-  driver: { title: "บัญชีนี้ยังไม่ได้เป็นไรเดอร์", text: "ถ้าต้องการรับงานส่งของ สมัครไรเดอร์ได้ทางแชท LINE", apply: { label: "สมัครไรเดอร์", href: OA_APPLY("สมัครไรเดอร์") } },
+  merchant: { title: "บัญชีนี้ยังไม่ได้เป็นร้านค้า", text: "ถ้าต้องการขายของกับบวรไทย สมัครเปิดร้านได้ในบัญชีนี้เลย", apply: { label: "สมัครเปิดร้าน", href: "/apply?kind=merchant" } },
+  driver: { title: "บัญชีนี้ยังไม่ได้เป็นไรเดอร์", text: "ถ้าต้องการรับงานส่งของ สมัครเป็นไรเดอร์ได้ในบัญชีนี้เลย", apply: { label: "สมัครเป็นไรเดอร์", href: "/apply?kind=driver" } },
   admin: { title: "บัญชีนี้ยังไม่ได้เป็นทีมงาน", text: "ทีมงานต้องได้รับการแต่งตั้งจากเจ้าของ ถ้าสนใจร่วมงานกับบวรไทย ทักแชท LINE ได้เลย", apply: { label: "ทักแชทเรื่องทีมงาน", href: OA_APPLY("สนใจเป็นทีมงาน") } },
 };
 
@@ -29,19 +30,13 @@ export default function LineRoleEntry({ requested }: { requested: LineEntryRole 
     let live = true;
     (async () => {
       if (!profile) { window.location.replace("/onboarding"); return; }
-      if (profile.suspended_at || !profile.approved) { window.location.replace("/account"); return; }
-      let hasAdminScope = false;
-      if (requested === "admin" && profile.role !== "admin" && profile.role !== "superadmin") {
-        const { count, error } = await createClient().from("admin_scopes")
-          .select("id", { count: "exact", head: true }).eq("profile_id", profile.id).is("tambon_id", null); // ทีมงานส่วนกลางเท่านั้น ให้ตรงด่าน requireRole
-        if (error) throw new Error("ตรวจสิทธิ์ไม่สำเร็จ กรุณาลองอีกครั้ง");
-        hasAdminScope = (count ?? 0) > 0;
-      }
+      if (profile.suspended_at) { window.location.replace("/account"); return; }
+      const grants = await loadGrants(createClient(), profile.id); // ล้มเหลว = ปิดไว้ (catch ด้านล่าง)
       // A full navigation reads the exchanged LINE account on the server,
       // rather than keeping a previous browser account's Router Cache.
-      const lacking = lineEntryMissingRole(profile.role, requested, hasAdminScope);
-      if (lacking) { if (live) setMissing({ role: lacking, home: lineEntryPath(profile.role, "auto", hasAdminScope) }); return; }
-      if (live) window.location.replace(lineEntryPath(profile.role, requested, hasAdminScope));
+      const lacking = lineEntryMissingRole(grants, requested);
+      if (lacking) { if (live) setMissing({ role: lacking, home: lineEntryPath(grants, "auto") }); return; }
+      if (live) window.location.replace(lineEntryPath(grants, requested));
     })().catch(() => { if (live) setRouteError("ตรวจสิทธิ์ไม่สำเร็จ กรุณาลองอีกครั้ง"); });
     return () => { live = false; };
   }, [ready, profile, requested]);

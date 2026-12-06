@@ -16,4 +16,16 @@ const source = pathToRegexp(rule.source, [], { strict: true, sensitive: false, d
 for (const page of ["/", "/delivery", "/t/test", "/liff/order"]) assert.ok(source.test(page), page);
 for (const api of ["/api/line/webhook", "/api/public/tambons"]) assert.ok(!source.test(api), api);
 
+// Moved pages: 308, after the old-address rule; API, LIFF entry points and shop pages never redirect.
+assert.equal(rules[0], rule, "old-address rule stays first");
+assert.ok(rules.some(r => r.source === "/apply-tambon" && r.destination === "/apply" && r.permanent === true && !r.has), "/apply-tambon -> /apply (308)");
+const moved = rules.filter(r => !r.has).map(r => pathToRegexp(r.source, [], { strict: true, sensitive: false, delimiter: "/" }));
+for (const keep of ["/api/line/webhook", "/liff/tree", "/liff/ref", "/liff/referral", "/liff/entry", "/llp", "/llp/shop/abc", "/t/test", "/apply", "/liff/register", "/llp/register"]) {
+  assert.ok(!moved.some(re => re.test(keep)), `${keep} must not redirect`);
+}
+
+// The LIFF shop flow still sends people without phone/tambon to /register (liff or llp base); no rule may match it (moves in a later PR).
+assert.ok(!rules.some(r => r.destination === "/onboarding"), "nothing redirects to /onboarding yet");
+for (const link of ["/liff/register", "/llp/register"]) assert.ok(!rules.some(r => !r.has && pathToRegexp(r.source, [], { strict: true, sensitive: false, delimiter: "/" }).test(link)), `${link} reaches the register page`);
+
 console.log("PASS old address redirects pages to www.borvornthai.com and leaves /api alone");

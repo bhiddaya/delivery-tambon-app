@@ -4,18 +4,22 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { ShoppingBag, MapPin, X, Menu, WifiOff } from "lucide-react";
+import ModeSwitch from "@/components/ModeSwitch";
 import InstallPwa from "@/components/InstallPwa";
 import SignOutButton from "@/components/SignOutButton";
 import { useSession } from "@/lib/session-context";
 import { homePathFor, ROLE_LABEL, type UserRole } from "@/lib/domain";
+import { isOwner, MODE_COOKIE, MODE_LABEL, type Mode } from "@/lib/grants";
 import { navFor } from "@/lib/nav";
 import { appDeviceLabel, nameAppDevice } from "@/lib/web-push";
 
 function onlineSubscribe(callback: () => void) { window.addEventListener("online", callback); window.addEventListener("offline", callback); return () => { window.removeEventListener("online", callback); window.removeEventListener("offline", callback); }; }
 
-export default function AppShell({ role, children }: { role: UserRole; children: ReactNode }) {
-  const { profile, viewAs } = useSession();
-  const effectiveRole = profile.role === "superadmin" ? "superadmin" : role;
+export default function AppShell({ role, remember = true, children }: { role: UserRole; remember?: boolean; children: ReactNode }) {
+  const { profile, viewAs, grants } = useSession();
+  const mode: Mode = role === "admin" || role === "superadmin" ? "team" : role;
+  // เจ้าของที่เปิดโหมดร้าน/ไรเดอร์ เห็นเมนูของโหมดนั้น ไม่ใช่เมนูเจ้าของ
+  const effectiveRole = role === "admin" && isOwner(grants) ? "superadmin" : role;
   const pathname = usePathname();
   const { main, more } = navFor(effectiveRole);
   const links = [...main, ...more];
@@ -23,8 +27,12 @@ export default function AppShell({ role, children }: { role: UserRole; children:
   const menuDialog = useRef<HTMLDialogElement>(null);
   // แอปบวรไทย: บอกหน้าซ้อมเสียงว่าเครื่องนี้ของใคร ทุกบทบาท (โหมดดูแทน profile เป็นของคนอื่น จึงไม่ส่ง)
   useEffect(() => {
-    if (!viewAs && profile.full_name) nameAppDevice(appDeviceLabel(ROLE_LABEL[profile.role], profile.full_name));
-  }, [viewAs, profile.role, profile.full_name]);
+    if (!viewAs && profile.full_name) nameAppDevice(appDeviceLabel(MODE_LABEL[mode], profile.full_name));
+  }, [viewAs, mode, profile.full_name]);
+  // จำโหมดล่าสุดของเครื่องนี้ (ไม่จำตอนดูแทน เพราะเป็นโหมดของคนอื่น · หน้าบัญชีไม่ใช่โหมดของตัวเอง จึงไม่จำ)
+  useEffect(() => {
+    if (!viewAs && remember) document.cookie = `${MODE_COOKIE}=${mode}; path=/; max-age=31536000; samesite=lax`;
+  }, [viewAs, remember, mode]);
   useEffect(() => {
     const dialog = menuDialog.current;
     if (menuOpen && dialog && !dialog.open) dialog.showModal();
@@ -42,7 +50,7 @@ export default function AppShell({ role, children }: { role: UserRole; children:
       <div className="mt-auto border-t border-border pt-5"><Link href="/delivery" className="flex min-h-11 items-center gap-3 px-4 text-sm text-ink-soft"><MapPin size={18} aria-hidden="true" />ดูพื้นที่บริการ</Link><SignOutButton className="flex min-h-11 w-full items-center gap-3 rounded-xl px-4 text-sm text-ink-soft hover:bg-clay-tint hover:text-clay" /></div>
     </aside>
     <div className="lg:pl-64">
-      <header className="sticky top-0 z-30 border-b border-border bg-surface/95 backdrop-blur"><div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-5 py-4 sm:px-8"><Link href="/app" className="font-display text-lg text-indigo lg:hidden">บวรไทย</Link><p className="hidden text-sm text-ink-soft lg:block">ชุมชนของเรา <span className="mx-2 text-border">/</span><span className="font-semibold text-ink">{ROLE_LABEL[effectiveRole]}</span></p><div className="flex min-w-0 items-center gap-3"><span className="hidden text-xs text-ink-soft sm:block">{online ? "เชื่อมต่อระบบ" : "ออฟไลน์"}</span><span className={`h-2 w-2 rounded-full ${online ? "bg-jade" : "bg-clay"}`} aria-hidden="true" /><Link href="/account" className="flex min-w-0 items-center gap-3"><span className="flex h-10 w-10 items-center justify-center rounded-full bg-indigo-tint font-semibold text-indigo">{profile.full_name.slice(0, 1)}</span><span className="hidden max-w-48 truncate text-sm font-semibold sm:block">{profile.full_name}</span></Link><button type="button" onClick={() => setMenuOpen(true)} aria-label="เปิดเมนูทั้งหมด" className="flex h-11 w-11 items-center justify-center rounded-xl border border-border lg:hidden"><Menu size={20} /></button></div></div></header>
+      <header className="sticky top-0 z-30 border-b border-border bg-surface/95 backdrop-blur"><div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-5 py-4 sm:px-8"><Link href="/app" className="font-display text-lg text-indigo lg:hidden">บวรไทย</Link><p className="hidden text-sm text-ink-soft lg:block">ชุมชนของเรา <span className="mx-2 text-border">/</span><span className="font-semibold text-ink">{ROLE_LABEL[effectiveRole]}</span></p><div className="flex min-w-0 items-center gap-3"><ModeSwitch current={mode} /><span className="hidden text-xs text-ink-soft sm:block">{online ? "เชื่อมต่อระบบ" : "ออฟไลน์"}</span><span className={`h-2 w-2 rounded-full ${online ? "bg-jade" : "bg-clay"}`} aria-hidden="true" /><Link href="/account" className="flex min-w-0 items-center gap-3"><span className="flex h-10 w-10 items-center justify-center rounded-full bg-indigo-tint font-semibold text-indigo">{profile.full_name.slice(0, 1)}</span><span className="hidden max-w-48 truncate text-sm font-semibold sm:block">{profile.full_name}</span></Link><button type="button" onClick={() => setMenuOpen(true)} aria-label="เปิดเมนูทั้งหมด" className="flex h-11 w-11 items-center justify-center rounded-xl border border-border lg:hidden"><Menu size={20} /></button></div></div></header>
       {!online && <div role="status" className="flex items-center justify-center gap-2 bg-marigold-tint px-5 py-3 text-sm text-marigold"><WifiOff size={17} aria-hidden="true" />ไม่มีอินเทอร์เน็ต ข้อมูลอาจยังไม่เป็นปัจจุบัน</div>}
       {viewAs && <div role="status" className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 bg-marigold-tint px-5 py-3 text-sm text-marigold"><span>กำลังดูแทน <strong>{profile.full_name}</strong> · อ่านอย่างเดียว กดปุ่มไม่ได้</span><a href="/view-as" className="font-semibold underline">ออกจากโหมดดูแทน</a></div>}
       {/* ดูแทน: fieldset disabled ปิดทุกปุ่มและช่องกรอกในหน้า ลิงก์ยังกดดูหน้าอื่นได้ */}
