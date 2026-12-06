@@ -18,7 +18,9 @@ begin
  if n <> (select count(*) from public.profiles where role='driver') then raise exception 'backfill counts: driver'; end if;
  select count(*) into n from public.role_grants where kind='staff';
  if n <> (select count(distinct profile_id) from public.admin_scopes where tambon_id is null) then raise exception 'backfill counts: staff'; end if;
- if exists (select 1 from public.role_grants where kind='owner') then raise exception 'backfill counts: owner'; end if;
+ -- the backfill makes no owner; 20261206015738_owner_grant adds the one owner confirmed in chat
+ if (select count(*) from public.role_grants where kind='owner') > 1
+    or exists (select 1 from public.role_grants where kind='owner' and status<>'approved') then raise exception 'backfill counts: owner'; end if;
  if exists (select 1 from public.role_grants gr join public.profiles pf on pf.id=gr.profile_id
              where gr.kind in ('merchant','driver') and pf.suspended_at is not null and gr.status<>'approved') then raise exception 'backfill counts: suspended partner not approved'; end if;
  checks:=checks+1;

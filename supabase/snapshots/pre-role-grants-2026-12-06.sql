@@ -1,5 +1,5 @@
 -- Rollback snapshot: live definitions of the public functions that the role_grants
--- migrations (supabase/migrations/20261206000100 - 20261206000500) replace.
+-- migrations (supabase/migrations/20261206014315 - 20261206015715) replace.
 -- Taken 2026-12-06 from Supabase project kaeoxqiqonwjoqjoiiho with pg_get_functiondef
 -- (63 functions, exact live text).
 --
