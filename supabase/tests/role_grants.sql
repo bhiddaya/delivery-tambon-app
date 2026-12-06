@@ -339,11 +339,11 @@ begin
   if coalesce((public.line_staff_context('Uqa-agent-'||ag)->>'is_staff')::boolean,true) then raise exception 'staff level: tambon agent context'; end if;
   checks:=checks+1;
 
-  -- links: new host and new paths
+  -- links: new host and new paths; 'ขอเปิดตำบลใหม่' keeps the live link until 2B ships /apply
   if public.line_pwa_links('x')->>'home' is distinct from 'https://www.borvornthai.com/delivery' then raise exception 'links: pwa home'; end if;
   s1:=public.line_staff_context('Uqa-staff-'||st);
-  if s1::text like '%vercel.app%' or s1::text like '%/apply-tambon%' then raise exception 'links: old host or path in staff context'; end if;
-  if s1->'links'->>'ขอเปิดตำบลใหม่' is distinct from 'https://www.borvornthai.com/apply' or s1->'links'->>'สมัครร้านค้า/ไรเดอร์' is distinct from 'https://www.borvornthai.com/login' then raise exception 'links: staff context paths'; end if;
+  if (s1 #- '{links,ขอเปิดตำบลใหม่}')::text like '%vercel.app%' or (s1 #- '{links,ขอเปิดตำบลใหม่}')::text like '%/apply-tambon%' then raise exception 'links: old host or path in staff context'; end if;
+  if s1->'links'->>'ขอเปิดตำบลใหม่' is distinct from 'https://delivery-tambon-app-v3.vercel.app/apply-tambon' or s1->'links'->>'สมัครร้านค้า/ไรเดอร์' is distinct from 'https://www.borvornthai.com/login' then raise exception 'links: staff context paths'; end if;
   checks:=checks+1;
 
   -- messaging: the team is hq everywhere; a tambon-agent row is only a customer; dhamma follows the team
@@ -359,6 +359,11 @@ begin
    if not coalesce((public.dhamma_begin('Uqa-staff-'||st,'counsel','')->>'allowed')::boolean,false) then raise exception 'messaging: dhamma closed to team'; end if;
    if coalesce((public.dhamma_begin('Uqa-agent-'||ag,'counsel','')->>'allowed')::boolean,true) then raise exception 'messaging: dhamma open to tambon agent row'; end if;
   end if;
+  -- the team inbox lists a customer's message to their tambon straight away (no forwarded/overdue event needed)
+  insert into public.messages(ticket_no,kind,from_profile_id,from_tambon_id,from_role,to_tambon_id,category,body,status,is_test)
+   values ('QA-IN-'||st,'in_tambon',ag,ta,'customer',ta,'ask','QA in tambon','sent',true);
+  res:=public.message_flow('Uqa-staff-'||st,'กล่องข้อความ');
+  if coalesce(res->'reply'->>'text','') not like '%QA-IN-'||st||'%' or (select status from public.messages where ticket_no='QA-IN-'||st) is distinct from 'read' then raise exception 'messaging: team inbox misses in_tambon message %',res; end if;
   checks:=checks+1;
 
   -- team covers every tambon: staff scope, headcount, dashboard and daily stats count grants

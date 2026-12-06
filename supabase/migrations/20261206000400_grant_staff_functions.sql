@@ -592,7 +592,7 @@ begin
   return jsonb_build_object('ok',true,'view','partner','title','เช็กร้าน','text',array_to_string(lines,E'\n'));
 end $function$;
 
--- line_staff_context: level from staff_line_accounts first, then line_staff_level (owner -> superadmin, team -> admin; no tambon_agent); non-global scope is empty; pending approvals from pending merchant/driver grants; agent_names = the team in every tambon; links on https://www.borvornthai.com with /signup -> /login and /apply-tambon -> /apply.
+-- line_staff_context: level from staff_line_accounts first, then line_staff_level (owner -> superadmin, team -> admin; no tambon_agent); non-global scope is empty; pending approvals from pending merchant/driver grants; agent_names = the team in every tambon; links on https://www.borvornthai.com with /signup -> /login; 'ขอเปิดตำบลใหม่' keeps the live /apply-tambon link until 2B.
 CREATE OR REPLACE FUNCTION public.line_staff_context(p_line_user_id text)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -678,7 +678,7 @@ begin
       'อนุมัติร้าน/ไรเดอร์', 'https://www.borvornthai.com/admin/approvals',
       'ตั้งค่าตำบล', 'https://www.borvornthai.com/admin/settings',
       'ประกาศ/บอร์ดตำบล', 'https://www.borvornthai.com/admin/board',
-      'ขอเปิดตำบลใหม่', 'https://www.borvornthai.com/apply',
+      'ขอเปิดตำบลใหม่', 'https://delivery-tambon-app-v3.vercel.app/apply-tambon', -- live link kept in 2A (/apply does not exist yet); 2B changes it to https://www.borvornthai.com/apply
       'สมัครร้านค้า/ไรเดอร์', 'https://www.borvornthai.com/login',
       'หน้าแรกบริการ', 'https://www.borvornthai.com/delivery')
   );
@@ -793,7 +793,7 @@ AS $function$
   );
 $function$;
 
--- message_flow: internal role hq = team member (or staff_line_accounts superadmin/admin, still read until stage 3); no agent level from tambon rows (v_scope is empty, v_agent false); role text for customer/merchant/driver via legacy_role; announce audience agent = team members; the "teach" shortcut needs an owner grant.
+-- message_flow: internal role hq = team member (or staff_line_accounts superadmin/admin, still read until stage 3); no agent level from tambon rows (v_scope is empty, v_agent false); role text for customer/merchant/driver via legacy_role; announce audience agent = team members; the "teach" shortcut needs an owner grant; the team inbox (hq) lists tambon_to_hq and in_tambon messages at once (in_tambon pushes go to the whole team).
 CREATE OR REPLACE FUNCTION public.message_flow(p_user text, p_input text)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -1118,16 +1118,14 @@ begin
     with opened as (
       update public.messages m set status = 'read', updated_at = now()
        where m.status = 'sent' and m.is_test = v_prof.is_test and m.kind <> 'announce'
-         and ((v_role = 'hq' and (m.kind = 'tambon_to_hq' or (m.kind = 'in_tambon' and exists(
-           select 1 from public.message_events e where e.message_id=m.id and e.event in ('forwarded','overdue')))))
+         and ((v_role = 'hq' and m.kind in ('tambon_to_hq','in_tambon'))
            or (v_role = 'agent' and m.kind in ('in_tambon','hq_to_tambon') and m.to_tambon_id = any (v_scope)))
       returning m.id)
     insert into public.message_events(message_id, event, actor_profile_id, actor_role, actor_tambon_id)
       select id, 'read', v_prof.id, v_role, v_tambon from opened;
     select string_agg(x.ticket_no || ' · ' || x.lbl || ' · ' || public._msg_status_th(x.status), E'\n' order by x.created_at desc)
       into v_list from (select m.ticket_no, public._msg_label(m) as lbl, m.status, m.created_at from public.messages m where m.status in ('sent','read','accepted','forwarded','overdue') and m.is_test = v_prof.is_test and m.kind <> 'announce'
-        and ((v_role = 'hq' and (m.kind = 'tambon_to_hq' or (m.kind = 'in_tambon' and exists(
-           select 1 from public.message_events e where e.message_id=m.id and e.event in ('forwarded','overdue')))))
+        and ((v_role = 'hq' and m.kind in ('tambon_to_hq','in_tambon'))
            or (v_role = 'agent' and m.kind in ('in_tambon','hq_to_tambon') and m.to_tambon_id = any (v_scope)))
         order by m.created_at desc limit 10) x;
     return jsonb_build_object('ok', true, 'handled', true, 'reply', jsonb_build_object('text', coalesce('เรื่องที่รอดำเนินการ' || E'\n' || v_list, 'ไม่มีเรื่องค้าง'),
